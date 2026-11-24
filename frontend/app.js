@@ -1,4 +1,3 @@
-const API_BASE = "https://starbucks-prediction-api.onrender.com"; // Conexión al Backend en Render 
 const MONTHS = [
   "enero", "febrero", "marzo", "abril", "mayo", "junio",
   "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
@@ -24,7 +23,7 @@ const PRODUCTS = [
   { id: 77, name: "Scone" },
 ];
 
-const OPTIMIZE_URL = `${API_BASE}/api/optimize-inventory`; // Se añadió la API de Render en el inventario
+const OPTIMIZE_URL = "/api/optimize-inventory";
 const mainEl = document.querySelector("main");
 const clientModeLink = document.querySelector("#client-mode");
 const storeButton = document.querySelector("#store-button");
@@ -590,7 +589,7 @@ async function loadStore(id) {
   resetInventory("Selecciona el producto y pulsa «Calcular plan» para esta tienda.");
   totalNote.textContent = "Calculando la predicción SARIMAX…";
   try {
-    const response = await fetch(`${API_BASE}/api/day-plan?store_id=${id}`); /* Añadida la apibase */
+    const response = await fetch(`/api/day-plan?store_id=${id}`);
     const body = await response.json();
     if (serial !== requestSerial) return;
     if (!response.ok) {
