@@ -389,12 +389,38 @@
   line-height: 1.2;
 }
 
+.knn-match {
+  display: inline-block;
+  margin-bottom: 5px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: rgba(47, 107, 34, 0.1);
+  color: var(--accent);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.knn-match.is-popular {
+  background: rgba(157, 135, 232, 0.16);
+  color: #684fbb;
+}
+
 .knn-price {
   display: block;
   margin-top: 2px;
   color: var(--accent);
   font-size: 14px;
   font-weight: 800;
+}
+
+.knn-reason {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.35;
 }
 
 .knn-cups {

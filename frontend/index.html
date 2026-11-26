@@ -87,14 +87,21 @@
       <article class="card panel">
         <div class="panel-head">
           <div>
-            <h2>Clientes por hora</h2>
+            <h2>Predicción de clientes con IA</h2>
+            <p>Estimación del modelo para mañana, con su intervalo y el promedio histórico.</p>
           </div>
-          <p class="live"><i></i>Histórico</p>
+          <p class="live"><i></i>Predicción del modelo</p>
+        </div>
+        <div class="chart-legend" aria-label="Leyenda del gráfico">
+          <span><i class="prediction"></i>Predicción del modelo</span>
+          <span><i class="history"></i>Promedio histórico</span>
+          <span><i class="range"></i>Intervalo del modelo</span>
         </div>
         <div class="chart-wrap">
           <div id="chart" class="chart" tabindex="0" role="group" aria-label="Clientes esperados por hora. Usa las flechas para cambiar de franja."></div>
           <div id="chart-tip" class="chart-tip" hidden></div>
         </div>
+        <div class="decision-flow" id="decision-flow" aria-live="polite"></div>
       </article>
 
       <article class="card panel">
@@ -137,9 +144,10 @@
     <section class="inventory card panel" aria-labelledby="inv-title">
       <div class="panel-head inv-head">
         <div>
-          <h2 id="inv-title">¿Cuánto conviene pedir?</h2>
+          <h2 id="inv-title">Predicción y pedido recomendado</h2>
+          <p>La IA estima la demanda y busca el plan de menor costo.</p>
         </div>
-        <p class="live"><i></i>Un plan día por día</p>
+        <p class="live"><i></i>IA optimizando</p>
       </div>
 
       <form id="inv-form" class="inv-controls">
@@ -155,7 +163,7 @@
           <span>Stock inicial</span>
           <input id="inv-stock" name="initial_inventory" type="number" min="0" step="1" value="10" required>
         </label>
-        <button type="submit" class="inv-run" id="inv-run">Calcular plan</button>
+        <button type="submit" class="inv-run" id="inv-run">Generar plan con IA</button>
       </form>
 
       <details class="inv-advanced">
@@ -183,7 +191,7 @@
       <div id="inv-summary" class="inv-summary" aria-live="polite" hidden></div>
 
       <div id="inv-result" class="inv-result">
-        <p class="inv-note">Elige un producto y pulsa «Calcular plan». Vas a ver, día por día, cuánto pedir y cuánto quedaría en almacén.</p>
+        <p class="inv-note">Elige un producto y pulsa «Generar plan con IA». Verás la demanda predicha y el pedido recomendado para cada día.</p>
       </div>
 
       <p class="inv-note inv-footnote">Los números salen del histórico de la tienda, que llega hasta el 30 de junio de 2023. El costo junta tres cosas: hacer el pedido, guardar lo que sobra y no tener el producto cuando alguien lo pide.</p>

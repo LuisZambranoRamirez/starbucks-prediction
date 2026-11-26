@@ -129,7 +129,7 @@ function setDefaultHour() {
 function setBusy(isBusy) {
   busy = isBusy;
   submitButton.disabled = isBusy || !options;
-  submitButton.textContent = isBusy ? "Buscando cafés…" : "Recomendar cafés";
+  submitButton.textContent = isBusy ? "La IA está comparando…" : "Recomendar con IA";
   form.setAttribute("aria-busy", String(isBusy));
   resultsEl.setAttribute("aria-busy", String(isBusy));
 }
@@ -256,6 +256,7 @@ function closeness(item, index, total, maxPopularity) {
 
 function renderNeighbor(item, index, total, maxPopularity) {
   const near = closeness(item, index, total, maxPopularity);
+  const percent = Math.round(near * 100);
   const row = el("li", "knn-neighbor");
   row.style.setProperty("--sim", near.toFixed(3));
   row.setAttribute(
@@ -267,9 +268,15 @@ function renderNeighbor(item, index, total, maxPopularity) {
   link.setAttribute("aria-hidden", "true");
 
   const card = el("div", "knn-drink");
+  const match = el(
+    "span",
+    item.similarity == null ? "knn-match is-popular" : "knn-match",
+    item.similarity == null ? "Popular a esta hora" : `${percent}% compatible`,
+  );
   const name = el("strong", "knn-name", item.name);
   const price = el("span", "knn-price", formatPrice(item.price));
-  card.append(name, price);
+  const reason = el("span", "knn-reason", item.reason || "Coincide con tu elección");
+  card.append(match, name, price, reason);
 
   if (item.similarity == null && maxPopularity > 0) {
     const cups = el("span", "knn-cups");
@@ -290,7 +297,7 @@ function resetRecommender() {
   updateCategoryButtons();
   renderTypeOptions();
   resultsEl.replaceChildren(
-    el("p", "rec-empty", "Elige una opción y pulsa «Recomendar cafés». Abajo aparecen hasta 5 bebidas parecidas."),
+    el("p", "rec-empty", "Elige una opción y pulsa «Recomendar con IA». Abajo aparecen hasta 5 bebidas parecidas."),
   );
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -306,9 +313,14 @@ function renderRecommendations(payload) {
   }
 
   const titles = {
-    seed: "Parecidos a tu elección",
-    preferences: "Elegidos para tu preferencia",
-    popular: "Los más pedidos en esta franja",
+    seed: "La IA encontró los más parecidos",
+    preferences: "La IA eligió para tu preferencia",
+    popular: "La IA priorizó lo más pedido a esta hora",
+  };
+  const explanations = {
+    seed: "Comparamos tipo, precio y hábitos de consumo para ordenar las opciones por cercanía.",
+    preferences: "Comparamos tu selección con el catálogo y ordenamos las coincidencias más cercanas.",
+    popular: "Sin una referencia, priorizamos la popularidad histórica en esta franja.",
   };
 
   const header = el("div", "rec-results-head");
@@ -318,6 +330,7 @@ function renderRecommendations(payload) {
     el(
       "p",
       "",
+      `${explanations[payload.strategy] || "Recomendaciones calculadas con los datos de la tienda"} ` +
       `${storeLabel} · ${hourLabel(payload.hour)} · ${payload.recommendations.length} opciones`,
     ),
   );

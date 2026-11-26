@@ -73,6 +73,7 @@ def _build_day_plan(store_id: int) -> dict:
     daily = _regularize(daily, "customers")
 
     hour_tickets = _hour_counts(tickets)
+    historical_hours = _historical_hour_average(tickets)
     customer_forecast = _forecast_next(daily, "customers", with_metrics=True)
 
     categories = {}
@@ -87,6 +88,8 @@ def _build_day_plan(store_id: int) -> dict:
         }
 
     morning = _morning_customers(customer_forecast["predicted"], hour_tickets)
+    morning_lower = _morning_customers(customer_forecast["lower"], hour_tickets)
+    morning_upper = _morning_customers(customer_forecast["upper"], hour_tickets)
     product_levels = {
         key: _levels(
             categories[key]["forecast"]["predicted"],
@@ -104,6 +107,9 @@ def _build_day_plan(store_id: int) -> dict:
                 "period_label": _slot(start, with_period=True),
                 "axis": f"{start:02d}:00",
                 "customers": morning[index],
+                "historical_average": historical_hours.get(start, 0),
+                "lower": min(morning_lower[index], morning[index]),
+                "upper": max(morning_upper[index], morning[index]),
                 "baristas": _baristas(morning[index]),
                 "peak": False,
                 "products": products,
@@ -131,6 +137,7 @@ def _build_day_plan(store_id: int) -> dict:
             "rmse": customer_forecast["rmse"],
             "fallback": customer_forecast["fallback"],
             "full_day_customers": round(customer_forecast["predicted"], 2),
+            "confidence_level": 0.95,
         },
         "total_customers": int(sum(slot["customers"] for slot in hours)),
         "peak": {
@@ -167,6 +174,24 @@ def _hour_counts(tickets: pd.DataFrame) -> dict[int, float]:
     return {int(hour): float(counts[hour]) for hour in counts.index if pd.notna(hour)}
 
 
+def _historical_hour_average(tickets: pd.DataFrame) -> dict[int, int]:
+    """Promedio diario de tickets por hora para contrastarlo con la predicción."""
+    if tickets.empty:
+        return {}
+    dates = tickets["transaction_date"].nunique()
+    if dates <= 0:
+        return {}
+    hours = pd.to_datetime(
+        tickets["transaction_time"], format="%H:%M:%S", errors="coerce"
+    ).dt.hour
+    counts = hours.value_counts()
+    return {
+        int(hour): int(round(float(count) / dates))
+        for hour, count in counts.items()
+        if pd.notna(hour)
+    }
+
+
 def _hour_quantities(subset: pd.DataFrame) -> dict[int, float]:
     if subset.empty:
         return {}
@@ -191,17 +216,31 @@ def _forecast_next(daily: pd.DataFrame, value_col: str, with_metrics: bool = Fal
     metrics = _validation_metrics(y, exog) if with_metrics else {"mae": None, "rmse": None}
     fallback = None
     try:
-        predicted = _sarimax_one_step(y, exog, target)
-        if not math.isfinite(predicted) or predicted > float(y.max()) * 5:
+        estimate = _sarimax_one_step(y, exog, target)
+        predicted = estimate["predicted"]
+        lower = estimate["lower"]
+        upper = estimate["upper"]
+        if (
+            not all(math.isfinite(value) for value in (predicted, lower, upper))
+            or predicted > float(y.max()) * 5
+        ):
             raise AnalysisError("La predicción SARIMAX quedó fuera de rango.")
     except Exception as exc:
         fallback = str(exc)
         same_day = y[y.index.dayofweek == target.dayofweek]
         base = same_day.tail(8) if len(same_day) else y.tail(14)
         predicted = float(base.mean()) if len(base) else 0.0
+        raw_spread = metrics["mae"] if metrics["mae"] is not None else base.std()
+        spread = float(raw_spread) if pd.notna(raw_spread) else 0.0
+        if not math.isfinite(spread):
+            spread = 0.0
+        lower = max(0.0, predicted - spread)
+        upper = predicted + spread
 
     return {
         "predicted": max(0.0, predicted),
+        "lower": max(0.0, lower),
+        "upper": max(0.0, upper),
         "target_date": target.strftime("%Y-%m-%d"),
         "mae": metrics["mae"],
         "rmse": metrics["rmse"],
@@ -209,7 +248,7 @@ def _forecast_next(daily: pd.DataFrame, value_col: str, with_metrics: bool = Fal
     }
 
 
-def _sarimax_one_step(y: pd.Series, exog: pd.DataFrame, target: pd.Timestamp) -> float:
+def _sarimax_one_step(y: pd.Series, exog: pd.DataFrame, target: pd.Timestamp) -> dict:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = SARIMAX(
@@ -228,7 +267,13 @@ def _sarimax_one_step(y: pd.Series, exog: pd.DataFrame, target: pd.Timestamp) ->
             }
         )
         forecast = results.get_forecast(steps=1, exog=future)
-        return max(0.0, float(forecast.predicted_mean.iloc[0]))
+        predicted = max(0.0, float(forecast.predicted_mean.iloc[0]))
+        interval = forecast.conf_int(alpha=0.05).iloc[0]
+        return {
+            "predicted": predicted,
+            "lower": max(0.0, float(interval.iloc[0])),
+            "upper": max(predicted, float(interval.iloc[1])),
+        }
 
 
 def _validation_metrics(y: pd.Series, exog: pd.DataFrame) -> dict:

@@ -1,4 +1,5 @@
-const API_BASE = "https://starbucks-prediction-backend.vercel.app"; // Conexión al Backend en Render 
+const API_BASE = "https://starbucks-prediction-backend.vercel.app";
+const DASHBOARD_API_BASE = "";
 const MONTHS = [
   "enero", "febrero", "marzo", "abril", "mayo", "junio",
   "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
@@ -24,7 +25,7 @@ const PRODUCTS = [
   { id: 77, name: "Scone" },
 ];
 
-const OPTIMIZE_URL = `${API_BASE}/api/optimize-inventory`;
+const OPTIMIZE_URL = `${DASHBOARD_API_BASE}/api/optimize-inventory`;
 
 const mainEl = document.querySelector("main");
 const clientModeLink = document.querySelector("#client-mode");
@@ -47,6 +48,7 @@ const bannerCount = document.querySelector("#banner-count");
 const bannerSlot = document.querySelector("#banner-slot");
 const bannerText = document.querySelector("#banner-text");
 const bannerChecks = document.querySelector("#banner-checks");
+const decisionFlow = document.querySelector("#decision-flow");
 
 const invForm = document.querySelector("#inv-form");
 const invProduct = document.querySelector("#inv-product");
@@ -61,7 +63,7 @@ const invHoldingCost = document.querySelector("#inv-holding-cost");
 const invStockoutCost = document.querySelector("#inv-stockout-cost");
 
 const INVENTORY_EMPTY =
-  "Elige un producto y pulsa «Calcular plan». Vas a ver, día por día, cuánto pedir y cuánto quedaría en almacén.";
+  "Elige un producto y pulsa «Generar plan con IA». Verás la demanda predicha y el pedido recomendado para cada día.";
 
 let plan = null;
 let storeId = 3;
@@ -70,6 +72,7 @@ let levelFilter = null;
 let requestSerial = 0;
 let inventorySerial = 0;
 let inventoryBusy = false;
+let analysisTimer = null;
 
 function formatUpdated(iso) {
   const date = new Date(iso);
@@ -98,6 +101,27 @@ function clampInteger(value, min, max, fallback) {
   const number = Number(value);
   if (!Number.isFinite(number)) return fallback;
   return Math.min(max, Math.max(min, Math.round(number)));
+}
+
+function normalizeDayPlan(body) {
+  body.hours = body.hours.map((hour) => {
+    const customers = Number(hour.customers) || 0;
+    const historical = Number(hour.historical_average);
+    const lower = Number(hour.lower);
+    const upper = Number(hour.upper);
+    return {
+      ...hour,
+      customers,
+      historical_average: Number.isFinite(historical) ? historical : customers,
+      lower: Number.isFinite(lower) ? lower : customers,
+      upper: Number.isFinite(upper) ? upper : customers,
+    };
+  });
+  return body;
+}
+
+function displayHours() {
+  return plan ? plan.hours : [];
 }
 
 
@@ -145,34 +169,39 @@ function setBusy(isBusy) {
 
 function render() {
   const store = storeLabel(storeId);
+  const hours = displayHours();
+  const peak = hours.find((hour) => hour.peak) || hours[0];
   storeName.textContent = store;
   if (clientModeLink) clientModeLink.href = `/recommender.html?store_id=${storeId}`;
   document.title = `Starbucks Predict · ${store}`;
   renderMenu();
 
-  totalEl.textContent = plan.total_customers.toLocaleString("es-PE");
+  totalEl.textContent = hours
+    .reduce((sum, hour) => sum + hour.customers, 0)
+    .toLocaleString("es-PE");
   totalNote.hidden = !plan.model.fallback;
   if (plan.model.fallback) {
     totalNote.textContent = "El modelo no pudo estimar el día, así que usamos el promedio de ese mismo día de la semana.";
   }
   renderSpark();
   updatedEl.textContent = formatUpdated(plan.generated_at);
-  peakSlot.textContent = plan.peak.period_label;
-  peakCustomers.textContent = `${plan.peak.customers.toLocaleString("es-PE")} clientes`;
-  peakCard.setAttribute("aria-label", `Ver la hora con más clientes, ${plan.peak.period_label}`);
+  peakSlot.textContent = peak.period_label;
+  peakCustomers.textContent = `${peak.customers.toLocaleString("es-PE")} clientes`;
+  peakCard.setAttribute("aria-label", `Ver la hora con más clientes, ${peak.period_label}`);
 
   renderChart();
   renderBaristas();
   renderProducts();
   paintFilter();
   paintBanner();
+  paintDecisionFlow();
   banner.classList.remove("error");
   greetAssistant();
 }
 
 function renderBaristas() {
   baristasEl.replaceChildren();
-  plan.hours.forEach((hour, index) => {
+  displayHours().forEach((hour, index) => {
     const row = document.createElement("button");
     row.type = "button";
     row.className = "barista-row";
@@ -196,7 +225,7 @@ function renderBaristas() {
 
 function renderProducts() {
   productsEl.replaceChildren();
-  plan.hours.forEach((hour, index) => {
+  displayHours().forEach((hour, index) => {
     const row = document.createElement("button");
     row.type = "button";
     row.className = "product-row";
@@ -218,7 +247,7 @@ function renderProducts() {
 }
 
 function paintBanner() {
-  const hour = plan.hours[selectedIndex];
+  const hour = displayHours()[selectedIndex];
   banner.classList.remove("error");
   const count = document.createElement("strong");
   count.textContent = String(hour.baristas);
@@ -227,7 +256,10 @@ function paintBanner() {
   unit.textContent = hour.baristas === 1 ? "barista" : "baristas";
   bannerCount.replaceChildren(crew(hour.baristas), count, unit);
   bannerSlot.textContent = hour.label;
-  bannerText.textContent = `${hour.customers.toLocaleString("es-PE")} clientes`;
+  bannerText.textContent =
+    `El modelo estima ${hour.customers.toLocaleString("es-PE")} clientes ` +
+    `(intervalo: ${hour.lower}–${hour.upper}). Con esa estimación, el turno necesita ${hour.baristas} ` +
+    `${hour.baristas === 1 ? "barista" : "baristas"}.`;
   paintBannerChecks(hour);
 }
 
@@ -250,6 +282,47 @@ function paintBannerChecks(hour) {
   }
 }
 
+function paintDecisionFlow() {
+  if (!decisionFlow || !plan) return;
+  const hour = displayHours()[selectedIndex];
+  const alerts = Object.entries(hour.products)
+    .filter(([, level]) => level !== "verde")
+    .map(([key, level]) => `${LEVEL_LABEL[level]} ${INSIGHT[key]}`);
+
+  const node = (label, value, className) => {
+    const item = document.createElement("div");
+    item.className = `decision-node ${className}`;
+    const small = document.createElement("span");
+    small.textContent = label;
+    const strong = document.createElement("strong");
+    strong.textContent = value;
+    item.append(small, strong);
+    return item;
+  };
+  const arrow = () => {
+    const item = document.createElement("span");
+    item.className = "decision-arrow";
+    item.setAttribute("aria-hidden", "true");
+    item.textContent = "→";
+    return item;
+  };
+
+  decisionFlow.replaceChildren(
+    node("Predicción seleccionada", `${hour.customers} clientes`, "prediction"),
+    arrow(),
+    node(
+      "Equipo recomendado",
+      `${hour.baristas} ${hour.baristas === 1 ? "barista" : "baristas"}`,
+      "staffing",
+    ),
+    arrow(),
+    node("Acción en insumos", alerts.length ? alerts.join(" · ") : "Todo listo", "supplies"),
+  );
+  decisionFlow.classList.remove("is-updating");
+  void decisionFlow.offsetWidth;
+  decisionFlow.classList.add("is-updating");
+}
+
 function levelPill(level) {
   const pill = document.createElement("span");
   pill.className = `pill ${level}`;
@@ -260,7 +333,10 @@ function levelPill(level) {
 
 function selectHour(index) {
   if (!plan || index < 0 || index >= plan.hours.length || index === selectedIndex) {
-    if (plan && index === selectedIndex) paintBanner();
+    if (plan && index === selectedIndex) {
+      paintBanner();
+      paintDecisionFlow();
+    }
     return;
   }
   selectedIndex = index;
@@ -272,11 +348,12 @@ function selectHour(index) {
   renderChart();
   renderSpark();
   paintBanner();
+  paintDecisionFlow();
 }
 
 function selectPeak() {
   if (!plan) return;
-  const index = plan.hours.findIndex((hour) => hour.peak);
+  const index = displayHours().findIndex((hour) => hour.peak);
   selectHour(index < 0 ? 0 : index);
   document.querySelector(`.barista-row[data-index="${selectedIndex}"]`)?.focus();
 }
@@ -308,16 +385,25 @@ function niceMax(value) {
 }
 
 function renderChart() {
-  const hours = plan.hours;
+  const hours = displayHours();
   const width = 640;
   const height = 320;
   const pad = { top: 28, right: 16, bottom: 32, left: 36 };
-  const max = niceMax(Math.max(...hours.map((hour) => hour.customers), 1));
+  const max = niceMax(Math.max(
+    ...hours.map((hour) => Math.max(hour.upper, hour.customers, hour.historical_average)),
+    1,
+  ));
   const innerW = width - pad.left - pad.right;
   const innerH = height - pad.top - pad.bottom;
   const xAt = (index) => pad.left + (hours.length === 1 ? innerW / 2 : (index / (hours.length - 1)) * innerW);
   const yAt = (value) => pad.top + innerH - (value / max) * innerH;
   const points = hours.map((hour, index) => ({ x: xAt(index), y: yAt(hour.customers), hour, index }));
+  const historyPoints = hours.map((hour, index) => ({
+    x: xAt(index),
+    y: yAt(hour.historical_average),
+  }));
+  const upperPoints = hours.map((hour, index) => ({ x: xAt(index), y: yAt(hour.upper) }));
+  const lowerPoints = hours.map((hour, index) => ({ x: xAt(index), y: yAt(hour.lower) }));
 
   const grid = [];
   for (let tick = 0; tick <= 4; tick += 1) {
@@ -330,14 +416,20 @@ function renderChart() {
   }
 
   const curve = curvePath(points);
+  const historyCurve = curvePath(historyPoints);
   const area = `${curve} L ${points[points.length - 1].x} ${yAt(0)} L ${points[0].x} ${yAt(0)} Z`;
+  const rangeArea = [
+    `M ${upperPoints.map((point) => `${point.x} ${point.y}`).join(" L ")}`,
+    `L ${lowerPoints.slice().reverse().map((point) => `${point.x} ${point.y}`).join(" L ")}`,
+    "Z",
+  ].join(" ");
   const selected = points[selectedIndex];
   const dots = points.map((point) => {
     const active = point.index === selectedIndex;
     const radius = active ? 5.5 : 3.5;
     return `
       <circle class="hit" data-index="${point.index}" cx="${point.x}" cy="${point.y}" r="16" fill="transparent" />
-      <circle cx="${point.x}" cy="${point.y}" r="${radius}" fill="${active ? "#2f6b22" : "#7dba45"}" stroke="#ffffff" stroke-width="${active ? 2 : 0}" pointer-events="none" />
+      <circle class="forecast-dot${active ? " is-selected" : ""}" cx="${point.x}" cy="${point.y}" r="${radius}" fill="${active ? "#2f6b22" : "#7dba45"}" stroke="#ffffff" stroke-width="${active ? 2 : 0}" pointer-events="none" />
     `;
   }).join("");
   const labels = points.map((point) => `
@@ -353,14 +445,23 @@ function renderChart() {
         </linearGradient>
       </defs>
       ${grid.join("")}
-      <path d="${area}" fill="url(#area)"></path>
-      <path d="${curve}" fill="none" stroke="#2f6b22" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></path>
+      <path class="forecast-range" d="${rangeArea}" fill="#9d87e8" fill-opacity="0.16"></path>
+      <path class="forecast-area" d="${area}" fill="url(#area)"></path>
+      <path class="history-line" d="${historyCurve}" fill="none" stroke="#98a092" stroke-width="2" stroke-dasharray="6 6" stroke-linejoin="round" stroke-linecap="round"></path>
+      <path class="forecast-line" d="${curve}" fill="none" stroke="#2f6b22" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></path>
       ${dots}
       <text x="${selected.x}" y="${Math.max(16, selected.y - 14)}" text-anchor="middle" fill="#245c18" font-size="13" font-weight="700">${selected.hour.customers}</text>
       ${labels}
     </svg>
   `;
-  chartEl.setAttribute("aria-label", `${selected.hour.label}: ${selected.hour.customers} clientes. Usa las flechas para cambiar de franja.`);
+  chartEl.setAttribute(
+    "aria-label",
+    `${selected.hour.label}: la IA predice ${selected.hour.customers} clientes, ` +
+    `entre ${selected.hour.lower} y ${selected.hour.upper}. Usa las flechas para cambiar de franja.`,
+  );
+  chartEl.classList.remove("is-revealing");
+  void chartEl.offsetWidth;
+  chartEl.classList.add("is-revealing");
 }
 
 function curvePath(points) {
@@ -381,10 +482,12 @@ function curvePath(points) {
 }
 
 function showTip(index, event) {
-  const hour = plan.hours[index];
+  const hour = displayHours()[index];
   const wrap = chartEl.parentElement.getBoundingClientRect();
   chartTip.hidden = false;
-  chartTip.textContent = `${hour.label} · ${hour.customers} clientes`;
+  chartTip.textContent =
+    `${hour.label} · Modelo: ${hour.customers} (intervalo ${hour.lower}–${hour.upper}) · ` +
+    `${hour.baristas} ${hour.baristas === 1 ? "barista" : "baristas"}`;
   const left = Math.min(Math.max(event.clientX - wrap.left, 70), wrap.width - 70);
   chartTip.style.left = `${left}px`;
   chartTip.style.top = `${event.clientY - wrap.top}px`;
@@ -423,7 +526,7 @@ function crew(count) {
 
 function renderSpark() {
   if (!limeSpark || !plan) return;
-  const hours = plan.hours;
+  const hours = displayHours();
   const max = Math.max(...hours.map((hour) => hour.customers), 1);
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", `0 0 ${hours.length * 16} 48`);
@@ -458,7 +561,7 @@ function renderProductOptions() {
 function setInventoryBusy(isBusy) {
   inventoryBusy = isBusy;
   invRun.disabled = isBusy;
-  invRun.textContent = isBusy ? "Calculando…" : "Calcular plan";
+  invRun.textContent = isBusy ? "La IA está calculando…" : "Generar plan con IA";
   invForm.setAttribute("aria-busy", String(isBusy));
   invResult.classList.toggle("is-loading", isBusy);
 }
@@ -526,7 +629,7 @@ function renderInventoryTable(body) {
 
   const thead = document.createElement("thead");
   const headRow = document.createElement("tr");
-  for (const title of ["Fecha", "Ventas estimadas", "Hay al empezar", "Cuánto pedir", "Queda al cerrar", "Sin atender", "Costo del día"]) {
+  for (const title of ["Fecha", "Demanda predicha", "Hay al empezar", "Pedido recomendado", "Queda al cerrar", "Sin atender", "Costo del día"]) {
     const th = document.createElement("th");
     th.scope = "col";
     th.textContent = title;
@@ -577,8 +680,8 @@ function renderInventory(body) {
 
   invSummary.hidden = false;
   invSummary.replaceChildren(
-    summaryTile("Costo de todo el plan", body.total_cost.toFixed(2)),
-    summaryTile("Unidades a pedir", totalUnits.toLocaleString("es-PE")),
+    summaryTile("Costo del plan optimizado", body.total_cost.toFixed(2)),
+    summaryTile("Pedido recomendado", `${totalUnits.toLocaleString("es-PE")} unidades`),
   );
 
   const meta = document.createElement("p");
@@ -586,7 +689,9 @@ function renderInventory(body) {
   const coverage = unmetTotal > 0
     ? `${unmetTotal} unidades quedarían sin atender`
     : "toda la demanda proyectada queda cubierta";
-  meta.textContent = `${productName} · ${storeLabel(body.store_id)} · ${body.plan.length} días · ${coverage}.`;
+  meta.textContent =
+    `La IA predijo la demanda de ${productName} y eligió el plan de menor costo ` +
+    `para los próximos ${body.plan.length} días. ${coverage}.`;
 
   invResult.replaceChildren(
     meta,
@@ -606,8 +711,8 @@ function renderInventoryFlow(steps) {
   const legend = document.createElement("div");
   legend.className = "inv-legend";
   for (const [name, label] of [
-    ["demand", "Ventas"],
-    ["order", "Pedido"],
+    ["demand", "Demanda predicha por IA"],
+    ["order", "Pedido recomendado"],
     ["left", "Queda"],
   ]) {
     const item = document.createElement("span");
@@ -633,7 +738,8 @@ function renderInventoryFlow(steps) {
     if (step.unmet_demand > 0) day.classList.add("has-unmet");
     day.setAttribute(
       "aria-label",
-      `${formatPlanDate(step.date)}: ventas ${step.predicted_demand}, pedir ${step.order_quantity}, queda ${step.ending_inventory}`,
+      `${formatPlanDate(step.date)}: demanda predicha ${step.predicted_demand}, ` +
+      `pedido recomendado ${step.order_quantity}, queda ${step.ending_inventory}`,
     );
 
     const plot = document.createElement("div");
@@ -682,7 +788,7 @@ async function loadInventoryPlan() {
   invResult.replaceChildren();
   const loading = document.createElement("p");
   loading.className = "inv-note";
-  loading.textContent = "Estamos estimando las ventas y buscando la forma más barata de pedir…";
+  loading.textContent = "La IA está prediciendo la demanda y buscando el plan de menor costo…";
   invResult.append(loading);
 
   try {
@@ -719,12 +825,12 @@ async function loadInventoryPlan() {
 async function loadStore(id) {
   const serial = ++requestSerial;
   setBusy(true);
-  resetInventory("Selecciona el producto y pulsa «Calcular plan» para esta tienda.");
+  resetInventory("Selecciona el producto y pulsa «Generar plan con IA» para esta tienda.");
   totalNote.hidden = false;
-  totalNote.textContent = "Calculando cuántos clientes llegan mañana…";
+  startAnalysisStatus();
   if (limeSpark) limeSpark.hidden = true;
   try {
-    const response = await fetch(`${API_BASE}/api/day-plan?store_id=${id}`); /* Añadida la apibase */
+    const response = await fetch(`${DASHBOARD_API_BASE}/api/day-plan?store_id=${id}`);
     const body = await response.json();
     if (serial !== requestSerial) return;
     if (!response.ok) {
@@ -732,7 +838,7 @@ async function loadStore(id) {
       throw new Error(detail);
     }
     storeId = id;
-    plan = body;
+    plan = normalizeDayPlan(body);
     selectedIndex = Math.max(0, plan.hours.findIndex((hour) => hour.peak));
     levelFilter = null;
     render();
@@ -740,7 +846,38 @@ async function loadStore(id) {
     if (serial !== requestSerial) return;
     showError(error.message || "No hay conexión con el modelo.");
   } finally {
-    if (serial === requestSerial) setBusy(false);
+    if (serial === requestSerial) {
+      stopAnalysisStatus();
+      setBusy(false);
+    }
+  }
+}
+
+function startAnalysisStatus() {
+  stopAnalysisStatus();
+  const stages = [
+    "Analizando ventas históricas…",
+    "Detectando patrones por fecha y hora…",
+    "Proyectando la demanda de mañana…",
+    "Generando recomendaciones operativas…",
+  ];
+  let index = 0;
+  const paint = () => {
+    totalNote.textContent = stages[index];
+    bannerCount.textContent = "IA";
+    bannerSlot.textContent = "Analizando la jornada";
+    bannerText.textContent = stages[index];
+    if (bannerChecks) bannerChecks.replaceChildren();
+    index = Math.min(index + 1, stages.length - 1);
+  };
+  paint();
+  analysisTimer = window.setInterval(paint, 650);
+}
+
+function stopAnalysisStatus() {
+  if (analysisTimer != null) {
+    window.clearInterval(analysisTimer);
+    analysisTimer = null;
   }
 }
 
