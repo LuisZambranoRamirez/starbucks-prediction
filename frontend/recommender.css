@@ -1,8 +1,6 @@
 .rec-body {
   background:
-    radial-gradient(900px 420px at 82% -10%, rgba(205, 254, 111, 0.08), transparent 60%),
-    radial-gradient(700px 380px at 10% 20%, rgba(216, 208, 255, 0.035), transparent 60%),
-    var(--bg);
+    linear-gradient(180deg, #fffdf8 0%, var(--bg) 240px);
 }
 
 .rec-shell {
@@ -63,7 +61,7 @@
 
 .rec-kicker {
   margin: 0;
-  color: var(--lime);
+  color: var(--accent);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.18em;
@@ -94,7 +92,7 @@
   background:
     linear-gradient(160deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.008)),
     var(--card);
-  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 10px 28px rgba(28, 36, 24, 0.06);
 }
 
 .rec-block {
@@ -117,7 +115,7 @@
 }
 
 .rec-block legend span {
-  color: var(--lime);
+  color: var(--accent);
 }
 
 .rec-choice-grid {
@@ -365,7 +363,7 @@
   padding: 5px 8px;
   border-radius: 999px;
   background: rgba(205, 254, 111, 0.1);
-  color: var(--lime);
+  color: var(--accent);
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -388,7 +386,7 @@
 
 .rec-price {
   margin: 14px 0 4px;
-  color: var(--lime);
+  color: var(--accent);
   font-size: 26px;
   font-weight: 800;
   letter-spacing: -0.04em;
@@ -423,7 +421,7 @@
   margin-top: 6px;
   overflow: hidden;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(28, 36, 24, 0.1);
 }
 
 .rec-bar i {
@@ -435,7 +433,7 @@
 
 .rec-popular {
   margin: 16px 0 0;
-  color: var(--lime);
+  color: var(--accent);
   font-size: 9.5px;
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -485,8 +483,8 @@
 .rec-spinner {
   width: 14px;
   height: 14px;
-  border: 2px solid rgba(255, 255, 255, 0.12);
-  border-top-color: var(--lime);
+  border: 2px solid rgba(28, 36, 24, 0.12);
+  border-top-color: var(--accent);
   border-radius: 50%;
   animation: rec-spin 800ms linear infinite;
 }
@@ -499,7 +497,7 @@
   padding: 18px;
   border: 1px solid rgba(240, 120, 128, 0.25);
   border-radius: 18px;
-  background: rgba(60, 23, 28, 0.35);
+  background: #fde4e4;
   color: var(--rojo-fg);
 }
 

@@ -247,7 +247,7 @@ function resetRecommender() {
   updateCategoryButtons();
   renderTypeOptions();
   resultsEl.replaceChildren(
-    el("p", "rec-empty", "Elegí una opción y tocá «Recomendar cafés» para ver sugerencias."),
+    el("p", "rec-empty", "Elige una opción y pulsa «Recomendar cafés». Abajo aparecen hasta 5 bebidas parecidas."),
   );
   window.scrollTo({ top: 0, behavior: "smooth" });
 }

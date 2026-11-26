@@ -24,7 +24,7 @@ const PRODUCTS = [
   { id: 77, name: "Scone" },
 ];
 
-const OPTIMIZE_URL = `${API_BASE}/api/optimize-inventory`; /*Se añadio la API de render en el inventario
+const OPTIMIZE_URL = `${API_BASE}/api/optimize-inventory`;
 
 const mainEl = document.querySelector("main");
 const clientModeLink = document.querySelector("#client-mode");
@@ -59,7 +59,7 @@ const invHoldingCost = document.querySelector("#inv-holding-cost");
 const invStockoutCost = document.querySelector("#inv-stockout-cost");
 
 const INVENTORY_EMPTY =
-  "Elige un producto y pulsa «Calcular plan» para que A* proponga los pedidos de los próximos días.";
+  "Elige un producto y pulsa «Calcular plan». Vas a ver, día por día, cuánto pedir y cuánto quedaría en almacén.";
 
 let plan = null;
 let storeId = 3;
@@ -106,14 +106,14 @@ function joinList(items) {
 
 function hourSummary(hour, isPeak) {
   const parts = [
-    `Esperamos ${hour.customers.toLocaleString("es-PE")} clientes y recomendamos ${hour.baristas} baristas.`,
+    `En esta hora esperamos ${hour.customers.toLocaleString("es-PE")} clientes. Sugerimos ${hour.baristas} baristas: una persona cubre unos 10 clientes.`,
   ];
-  if (isPeak) parts.push("Es la hora con más clientes.");
+  if (isPeak) parts.push("Es la hora con más gente de la mañana, así que prepárala primero.");
   const reds = Object.keys(INSIGHT).filter((key) => hour.products[key] === "rojo").map((key) => INSIGHT[key]);
   const yellows = Object.keys(INSIGHT).filter((key) => hour.products[key] === "amarillo").map((key) => INSIGHT[key]);
-  if (reds.length) parts.push(`Revisa primero ${joinList(reds)} (Rojo).`);
-  if (yellows.length) parts.push(`Después haz seguimiento de ${joinList(yellows)} (Amarillo).`);
-  if (!reds.length && !yellows.length) parts.push("Ningún insumo del piloto está en alerta en esa hora.");
+  if (reds.length) parts.push(`Antes de esa hora, revisa ${joinList(reds)}. Está en rojo.`);
+  if (yellows.length) parts.push(`Ten a la vista ${joinList(yellows)}. Está en amarillo.`);
+  if (!reds.length && !yellows.length) parts.push("En esa hora ningún insumo pide prioridad.");
   return parts.join(" ");
 }
 
@@ -168,8 +168,8 @@ function render() {
 
   totalEl.textContent = plan.total_customers.toLocaleString("es-PE");
   totalNote.textContent = plan.model.fallback
-    ? "Usamos el promedio del mismo día de semana porque SARIMAX no convergió."
-    : `Predicción SARIMAX para el ${formatTomorrow()}, calculada desde las franjas`;
+    ? "El modelo no pudo estimar el día, así que usamos el promedio de ese mismo día de la semana."
+    : `Este total suma las franjas de la mañana del ${formatTomorrow()}. Lo calcula SARIMAX: mira días parecidos del histórico y estima el siguiente.`;
   updatedEl.textContent = formatUpdated(plan.generated_at);
   peakSlot.textContent = plan.peak.period_label;
   peakCustomers.textContent = `${plan.peak.customers.toLocaleString("es-PE")} clientes esperados.`;
@@ -304,8 +304,8 @@ function renderChart() {
     const value = Math.round((max / 4) * tick);
     const y = yAt(value);
     grid.push(`
-      <line x1="${pad.left}" y1="${y}" x2="${width - pad.right}" y2="${y}" stroke="rgba(255,255,255,0.06)" />
-      <text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" fill="#6f776f" font-size="11">${value}</text>
+      <line x1="${pad.left}" y1="${y}" x2="${width - pad.right}" y2="${y}" stroke="rgba(28,36,24,0.08)" />
+      <text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" fill="#7b8576" font-size="11">${value}</text>
     `);
   }
 
@@ -317,26 +317,26 @@ function renderChart() {
     const radius = active ? 5.5 : 3.5;
     return `
       <circle class="hit" data-index="${point.index}" cx="${point.x}" cy="${point.y}" r="16" fill="transparent" />
-      <circle cx="${point.x}" cy="${point.y}" r="${radius}" fill="${active ? "#f3ffc4" : "#cdfe6f"}" stroke="#10140a" stroke-width="${active ? 2 : 0}" pointer-events="none" />
+      <circle cx="${point.x}" cy="${point.y}" r="${radius}" fill="${active ? "#2f6b22" : "#7dba45"}" stroke="#ffffff" stroke-width="${active ? 2 : 0}" pointer-events="none" />
     `;
   }).join("");
   const labels = points.map((point) => `
-    <text x="${point.x}" y="${height - 8}" text-anchor="middle" fill="${point.index === selectedIndex ? "#f4f5f2" : "#6f776f"}" font-size="11">${point.hour.axis}</text>
+    <text x="${point.x}" y="${height - 8}" text-anchor="middle" fill="${point.index === selectedIndex ? "#1c2418" : "#7b8576"}" font-size="11">${point.hour.axis}</text>
   `).join("");
 
   chartEl.innerHTML = `
     <svg viewBox="0 0 ${width} ${height}" role="presentation">
       <defs>
         <linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#cdfe6f" stop-opacity="0.18" />
-          <stop offset="100%" stop-color="#cdfe6f" stop-opacity="0" />
+          <stop offset="0%" stop-color="#7dba45" stop-opacity="0.28" />
+          <stop offset="100%" stop-color="#7dba45" stop-opacity="0" />
         </linearGradient>
       </defs>
       ${grid.join("")}
       <path d="${area}" fill="url(#area)"></path>
-      <path d="${curve}" fill="none" stroke="#cdfe6f" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></path>
+      <path d="${curve}" fill="none" stroke="#2f6b22" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></path>
       ${dots}
-      <text x="${selected.x}" y="${Math.max(16, selected.y - 14)}" text-anchor="middle" fill="#e7ff9a" font-size="13" font-weight="700">${selected.hour.customers}</text>
+      <text x="${selected.x}" y="${Math.max(16, selected.y - 14)}" text-anchor="middle" fill="#245c18" font-size="13" font-weight="700">${selected.hour.customers}</text>
       ${labels}
     </svg>
   `;
@@ -396,7 +396,7 @@ function renderProductOptions() {
 function setInventoryBusy(isBusy) {
   inventoryBusy = isBusy;
   invRun.disabled = isBusy;
-  invRun.textContent = isBusy ? "Optimizando…" : "Calcular plan";
+  invRun.textContent = isBusy ? "Calculando…" : "Calcular plan";
   invForm.setAttribute("aria-busy", String(isBusy));
   invResult.classList.toggle("is-loading", isBusy);
 }
@@ -464,7 +464,7 @@ function renderInventoryTable(body) {
 
   const thead = document.createElement("thead");
   const headRow = document.createElement("tr");
-  for (const title of ["Fecha", "Demanda", "Stock inicial", "Pedido", "Stock final", "No atendido", "Costo del día"]) {
+  for (const title of ["Fecha", "Ventas estimadas", "Hay al empezar", "Cuánto pedir", "Queda al cerrar", "Sin atender", "Costo del día"]) {
     const th = document.createElement("th");
     th.scope = "col";
     th.textContent = title;
@@ -515,9 +515,9 @@ function renderInventory(body) {
 
   invSummary.hidden = false;
   invSummary.replaceChildren(
-    summaryTile("Costo total estimado", body.total_cost.toFixed(2)),
-    summaryTile("Costo unitario usado", body.unit_purchase_cost_used.toFixed(2)),
-    summaryTile("Nodos explorados (A*)", body.nodes_explored.toLocaleString("es-PE")),
+    summaryTile("Costo de todo el plan", body.total_cost.toFixed(2)),
+    summaryTile("Precio de compra por unidad", body.unit_purchase_cost_used.toFixed(2)),
+    summaryTile("Planes que A* comparó", body.nodes_explored.toLocaleString("es-PE")),
     summaryTile("Unidades a pedir", totalUnits.toLocaleString("es-PE")),
   );
 
@@ -551,7 +551,7 @@ async function loadInventoryPlan() {
   invResult.replaceChildren();
   const loading = document.createElement("p");
   loading.className = "inv-note";
-  loading.textContent = "Entrenando SARIMAX y explorando los pedidos con A*…";
+  loading.textContent = "Estamos estimando las ventas y buscando la forma más barata de pedir…";
   invResult.append(loading);
 
   try {
@@ -589,7 +589,7 @@ async function loadStore(id) {
   const serial = ++requestSerial;
   setBusy(true);
   resetInventory("Selecciona el producto y pulsa «Calcular plan» para esta tienda.");
-  totalNote.textContent = "Calculando la predicción SARIMAX…";
+  totalNote.textContent = "Calculando cuántos clientes llegan mañana…";
   try {
     const response = await fetch(`${API_BASE}/api/day-plan?store_id=${id}`); /* Añadida la apibase */
     const body = await response.json();

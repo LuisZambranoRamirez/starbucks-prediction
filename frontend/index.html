@@ -31,30 +31,49 @@
           Modo cliente
           <span aria-hidden="true">↗</span>
         </a>
-        <p class="lede">Encuentra rápidamente cuántos clientes llegarán, cuántos baristas necesitarás y qué productos debes revisar.</p>
+        <p class="lede">Esta pantalla es para quien abre la tienda. Arriba ves cuánta gente llega. En el medio eliges una hora. Abajo te dice a cuántas personas llamar y qué producto revisar primero.</p>
       </div>
     </header>
+
+    <section class="guide" aria-label="Cómo leer esta pantalla">
+      <h2>Cómo leer esta pantalla</h2>
+      <ol>
+        <li>
+          <strong>1. Cuánta gente llega</strong>
+          <span>El número verde suma los clientes de 7:00 a 14:00. Sale de las ventas pasadas de la tienda.</span>
+        </li>
+        <li>
+          <strong>2. Elige una hora</strong>
+          <span>Pulsa un punto de la curva o una fila. El recuadro lila de abajo explica qué hacer en esa franja.</span>
+        </li>
+        <li>
+          <strong>3. Prepara equipo e insumos</strong>
+          <span>Los baristas son una sugerencia. Rojo significa revisar ese producto antes de esa hora.</span>
+        </li>
+      </ol>
+    </section>
 
     <section class="metrics" aria-label="Resumen de la jornada">
       <article class="card lime">
         <p class="total" id="total">—</p>
         <div class="lime-copy">
-          <p class="lime-kicker">Clientes que esperamos mañana</p>
-          <p class="lime-title">Total previsto para la jornada</p>
-          <p class="lime-note" id="total-note">Calculando la predicción SARIMAX…</p>
+          <p class="lime-kicker">Clientes entre las 7:00 y las 14:00</p>
+          <p class="lime-title">Suma de las franjas de la mañana</p>
+          <p class="lime-note" id="total-note">Calculando cuántos clientes llegan mañana…</p>
         </div>
       </article>
 
       <article class="card dark">
         <p class="label">Datos actualizados</p>
         <p class="value" id="updated">—</p>
-        <p class="hint">El sistema los actualiza una vez al día.</p>
+        <p class="hint">Se vuelve a calcular una vez al día, con las ventas que ya ocurrieron.</p>
       </article>
 
       <article class="card dark peak-card" id="peak-card" tabindex="0" role="button" aria-label="Ver la hora con más clientes">
         <p class="label">Hora con más clientes</p>
         <p class="value" id="peak-slot">—</p>
         <p class="hint" id="peak-customers">—</p>
+        <p class="hint">Pulsa esta tarjeta para ir a esa hora en las tablas.</p>
       </article>
     </section>
 
@@ -62,10 +81,10 @@
       <article class="card panel">
         <div class="panel-head">
           <div>
-            <h2>¿Cuándo tendremos más clientes?</h2>
-            <p>Clientes esperados por hora</p>
+            <h2>¿A qué hora llega más gente?</h2>
+            <p>Cada punto es una hora. Pulsa uno para ver, abajo, qué hacer en esa franja.</p>
           </div>
-          <p class="live"><i></i>Se actualiza automáticamente</p>
+          <p class="live"><i></i>Sale del histórico de la tienda</p>
         </div>
         <div class="chart-wrap">
           <div id="chart" class="chart" tabindex="0" role="group" aria-label="Clientes esperados por hora. Usa las flechas para cambiar de franja."></div>
@@ -76,10 +95,10 @@
       <article class="card panel">
         <div class="panel-head">
           <div>
-            <h2>¿Cuántos baristas necesitamos?</h2>
-            <p>Sugerencia para cada horario</p>
+            <h2>¿A cuántas personas llamar?</h2>
+            <p>Sugerimos 1 barista por cada 10 clientes. Si hay gente, el mínimo es 2. Confirma quién puede venir de verdad.</p>
           </div>
-          <p class="live"><i></i>Confirma la disponibilidad real</p>
+          <p class="live"><i></i>Es una sugerencia, no un turno cerrado</p>
         </div>
         <div class="table-head baristas-head">
           <span>Franja horaria</span>
@@ -91,15 +110,15 @@
       <article class="card panel">
         <div class="panel-head">
           <div>
-            <h2>¿Qué productos debemos revisar?</h2>
-            <p>Insumos críticos incluidos en el piloto</p>
+            <h2>¿Qué revisar antes de cada hora?</h2>
+            <p>Comparamos esa hora con el resto de la mañana. Rojo es lo más urgente. Amarillo, tenlo a la vista. Verde puede esperar.</p>
           </div>
           <p class="live"><i></i>Leche, café y bollería</p>
         </div>
         <div class="legend">
-          <button type="button" class="legend-btn" data-level="verde" aria-pressed="false"><i class="dot verde"></i>Verde · sin alerta</button>
-          <button type="button" class="legend-btn" data-level="amarillo" aria-pressed="false"><i class="dot amarillo"></i>Amarillo · atención</button>
-          <button type="button" class="legend-btn" data-level="rojo" aria-pressed="false"><i class="dot rojo"></i>Rojo · revisar primero</button>
+          <button type="button" class="legend-btn" data-level="verde" aria-pressed="false"><i class="dot verde"></i>Verde · puede esperar</button>
+          <button type="button" class="legend-btn" data-level="amarillo" aria-pressed="false"><i class="dot amarillo"></i>Amarillo · tenlo a la vista</button>
+          <button type="button" class="legend-btn" data-level="rojo" aria-pressed="false"><i class="dot rojo"></i>Rojo · revísalo primero</button>
         </div>
         <div class="table-scroll">
           <div class="table-head products-head">
@@ -116,10 +135,10 @@
     <section class="inventory card panel" aria-labelledby="inv-title">
       <div class="panel-head inv-head">
         <div>
-          <h2 id="inv-title">Plan de reposición con A*</h2>
-          <p>Demanda SARIMAX · pedidos optimizados con búsqueda informada</p>
+          <h2 id="inv-title">¿Cuánto conviene pedir?</h2>
+          <p>Primero estimamos cuánto se venderá. Después A* prueba distintas formas de pedir y se queda con la más barata: el costo de comprar, de guardar lo que sobra y de quedarse sin producto.</p>
         </div>
-        <p class="live"><i></i>Pedidos, almacenaje y faltantes</p>
+        <p class="live"><i></i>Un plan día por día</p>
       </div>
 
       <form id="inv-form" class="inv-controls">
@@ -163,17 +182,17 @@
       <div id="inv-summary" class="inv-summary" aria-live="polite" hidden></div>
 
       <div id="inv-result" class="inv-result">
-        <p class="inv-note">Elige un producto y pulsa «Calcular plan» para que A* proponga los pedidos de los próximos días.</p>
+        <p class="inv-note">Elige un producto y pulsa «Calcular plan». Vas a ver, día por día, cuánto pedir y cuánto quedaría en almacén.</p>
       </div>
 
-      <p class="inv-note inv-footnote">La demanda proviene del histórico SARIMAX (el dataset termina el 30 jun 2023). El costo total incluye pedidos, almacenaje y faltantes.</p>
+      <p class="inv-note inv-footnote">Los números salen del histórico de la tienda, que llega hasta el 30 de junio de 2023. El costo junta tres cosas: hacer el pedido, guardar lo que sobra y no tener el producto cuando alguien lo pide.</p>
     </section>
 
     <section class="banner" id="banner">
       <div class="banner-count" id="banner-count">—</div>
       <div>
         <h2 id="banner-slot">Calculando la jornada</h2>
-        <p id="banner-text" aria-live="polite">El modelo SARIMAX está estimando los clientes de mañana a partir del histórico de la tienda.</p>
+        <p id="banner-text" aria-live="polite">Estamos estimando los clientes de mañana con las ventas pasadas de la tienda. En unos segundos verás el número.</p>
         <p class="confirm">Confirma el stock y el personal disponible antes de actuar.</p>
       </div>
     </section>

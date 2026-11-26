@@ -23,17 +23,17 @@
     </header>
 
     <section class="rec-hero">
-      <p class="rec-kicker">Modo cliente · autoservicio</p>
-      <h1>¿Qué café te recomendamos hoy?</h1>
+      <p class="rec-kicker">Para quien va a pedir</p>
+      <h1>¿Qué café te conviene hoy?</h1>
       <p class="rec-lede">
-        Elegí una preferencia o dejanos sorprenderte. Usamos el histórico de ventas de esta tienda
-        para sugerirte opciones parecidas.
+        Elige qué se te antoja, a qué hora lo pedirías y, si quieres, un tope de precio.
+        Comparamos tu elección con lo que más se vende en esta tienda y te mostramos los 5 cafés más parecidos.
       </p>
     </section>
 
     <form id="rec-form" class="rec-form" novalidate>
       <fieldset class="rec-block">
-        <legend><span>01</span> ¿Qué se te antoja?</legend>
+        <legend><span>01</span> Elige qué se te antoja</legend>
         <div class="rec-choice-grid" id="rec-categories" aria-live="polite">
           <p class="rec-loading">Cargando opciones…</p>
         </div>
@@ -61,26 +61,26 @@
       </div>
 
       <details class="rec-advanced">
-        <summary>Ya probé algo que me gustó</summary>
+        <summary>Ya probé algo y quiero parecidos</summary>
         <label class="rec-field">
           <span>Producto de referencia</span>
           <select id="rec-seed" name="seed_product_id">
             <option value="">Ninguno</option>
           </select>
         </label>
-        <p class="rec-help">Si elegís uno, buscamos cafés parecidos a ese producto.</p>
+        <p class="rec-help">Si eliges un producto, buscamos otros de la tienda que se le parecen en tipo y en precio.</p>
       </details>
 
       <button type="submit" class="rec-submit" id="rec-submit" disabled>Recomendar cafés</button>
     </form>
 
     <section class="rec-results" id="rec-results" aria-live="polite" aria-busy="false">
-      <p class="rec-empty">Elegí una opción y tocá «Recomendar cafés» para ver sugerencias.</p>
+      <p class="rec-empty">Elige una opción y pulsa «Recomendar cafés». Abajo aparecen hasta 5 bebidas parecidas, con su precio.</p>
     </section>
 
     <footer class="rec-footer">
-      <p>Modelo KNN · similitud de producto · 5 vecinos</p>
-      <p>Precios referenciales. Las recomendaciones se basan en el histórico de ventas.</p>
+      <p>Así funciona: un modelo KNN compara el café elegido con sus 5 vecinos más parecidos en las ventas de la tienda.</p>
+      <p>Los precios son referenciales. No es un pedido: es una sugerencia para decidir.</p>
     </footer>
   </main>
 
