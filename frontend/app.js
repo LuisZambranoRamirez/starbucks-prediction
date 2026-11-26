@@ -10,7 +10,7 @@ const STORES = [
   { id: 8, name: "Hell's Kitchen" },
 ];
 
-const LEVEL_LABEL = { verde: "Verde", amarillo: "Amarillo", rojo: "Rojo" };
+const LEVEL_LABEL = { verde: "Listo", amarillo: "Vigilar", rojo: "Revisar" };
 const INSIGHT = { leche: "leche entera", cafe: "café en grano", bolleria: "bollería" };
 
 const PRODUCTS = [
@@ -33,6 +33,7 @@ const storeName = document.querySelector("#store-name");
 const storeMenu = document.querySelector("#store-menu");
 const totalEl = document.querySelector("#total");
 const totalNote = document.querySelector("#total-note");
+const limeSpark = document.querySelector("#lime-spark");
 const updatedEl = document.querySelector("#updated");
 const peakCard = document.querySelector("#peak-card");
 const peakSlot = document.querySelector("#peak-slot");
@@ -45,6 +46,7 @@ const banner = document.querySelector("#banner");
 const bannerCount = document.querySelector("#banner-count");
 const bannerSlot = document.querySelector("#banner-slot");
 const bannerText = document.querySelector("#banner-text");
+const bannerChecks = document.querySelector("#banner-checks");
 
 const invForm = document.querySelector("#inv-form");
 const invProduct = document.querySelector("#inv-product");
@@ -98,24 +100,6 @@ function clampInteger(value, min, max, fallback) {
   return Math.min(max, Math.max(min, Math.round(number)));
 }
 
-function joinList(items) {
-  if (items.length <= 1) return items[0] || "";
-  if (items.length === 2) return `${items[0]} y ${items[1]}`;
-  return `${items.slice(0, -1).join(", ")} y ${items[items.length - 1]}`;
-}
-
-function hourSummary(hour, isPeak) {
-  const parts = [
-    `En esta hora esperamos ${hour.customers.toLocaleString("es-PE")} clientes. Sugerimos ${hour.baristas} baristas: una persona cubre unos 10 clientes.`,
-  ];
-  if (isPeak) parts.push("Es la hora con más gente de la mañana, así que prepárala primero.");
-  const reds = Object.keys(INSIGHT).filter((key) => hour.products[key] === "rojo").map((key) => INSIGHT[key]);
-  const yellows = Object.keys(INSIGHT).filter((key) => hour.products[key] === "amarillo").map((key) => INSIGHT[key]);
-  if (reds.length) parts.push(`Antes de esa hora, revisa ${joinList(reds)}. Está en rojo.`);
-  if (yellows.length) parts.push(`Ten a la vista ${joinList(yellows)}. Está en amarillo.`);
-  if (!reds.length && !yellows.length) parts.push("En esa hora ningún insumo pide prioridad.");
-  return parts.join(" ");
-}
 
 function storeLabel(id) {
   return STORES.find((store) => store.id === id)?.name || `Tienda ${id}`;
@@ -167,12 +151,14 @@ function render() {
   renderMenu();
 
   totalEl.textContent = plan.total_customers.toLocaleString("es-PE");
-  totalNote.textContent = plan.model.fallback
-    ? "El modelo no pudo estimar el día, así que usamos el promedio de ese mismo día de la semana."
-    : `Este total suma las franjas de la mañana del ${formatTomorrow()}. Lo calcula SARIMAX: mira días parecidos del histórico y estima el siguiente.`;
+  totalNote.hidden = !plan.model.fallback;
+  if (plan.model.fallback) {
+    totalNote.textContent = "El modelo no pudo estimar el día, así que usamos el promedio de ese mismo día de la semana.";
+  }
+  renderSpark();
   updatedEl.textContent = formatUpdated(plan.generated_at);
   peakSlot.textContent = plan.peak.period_label;
-  peakCustomers.textContent = `${plan.peak.customers.toLocaleString("es-PE")} clientes esperados.`;
+  peakCustomers.textContent = `${plan.peak.customers.toLocaleString("es-PE")} clientes`;
   peakCard.setAttribute("aria-label", `Ver la hora con más clientes, ${plan.peak.period_label}`);
 
   renderChart();
@@ -181,6 +167,7 @@ function render() {
   paintFilter();
   paintBanner();
   banner.classList.remove("error");
+  greetAssistant();
 }
 
 function renderBaristas() {
@@ -198,7 +185,10 @@ function renderBaristas() {
     label.textContent = hour.label;
     const count = document.createElement("strong");
     count.textContent = String(hour.baristas);
-    row.append(label, count);
+    const staff = document.createElement("span");
+    staff.className = "staff";
+    staff.append(crew(hour.baristas), count);
+    row.append(label, staff);
     row.addEventListener("click", () => selectHour(index));
     baristasEl.append(row);
   });
@@ -220,11 +210,7 @@ function renderProducts() {
     row.append(label);
     for (const key of ["leche", "cafe", "bolleria"]) {
       const level = hour.products[key];
-      const pill = document.createElement("span");
-      pill.className = `pill ${level}`;
-      pill.dataset.level = level;
-      pill.textContent = LEVEL_LABEL[level];
-      row.append(pill);
+      row.append(levelPill(level));
     }
     row.addEventListener("click", () => selectHour(index));
     productsEl.append(row);
@@ -234,9 +220,42 @@ function renderProducts() {
 function paintBanner() {
   const hour = plan.hours[selectedIndex];
   banner.classList.remove("error");
-  bannerCount.textContent = String(hour.baristas);
+  const count = document.createElement("strong");
+  count.textContent = String(hour.baristas);
+  const unit = document.createElement("span");
+  unit.className = "banner-unit";
+  unit.textContent = hour.baristas === 1 ? "barista" : "baristas";
+  bannerCount.replaceChildren(crew(hour.baristas), count, unit);
   bannerSlot.textContent = hour.label;
-  bannerText.textContent = hourSummary(hour, hour.peak);
+  bannerText.textContent = `${hour.customers.toLocaleString("es-PE")} clientes`;
+  paintBannerChecks(hour);
+}
+
+function paintBannerChecks(hour) {
+  if (!bannerChecks) return;
+  bannerChecks.replaceChildren();
+  if (hour.peak) {
+    const peak = document.createElement("li");
+    peak.className = "is-peak";
+    peak.textContent = "Más gente";
+    bannerChecks.append(peak);
+  }
+  for (const key of ["leche", "cafe", "bolleria"]) {
+    const level = hour.products[key];
+    if (level === "verde") continue;
+    const item = document.createElement("li");
+    item.className = level;
+    item.textContent = `${LEVEL_LABEL[level]} ${INSIGHT[key]}`;
+    bannerChecks.append(item);
+  }
+}
+
+function levelPill(level) {
+  const pill = document.createElement("span");
+  pill.className = `pill ${level}`;
+  pill.dataset.level = level;
+  pill.textContent = LEVEL_LABEL[level];
+  return pill;
 }
 
 function selectHour(index) {
@@ -251,6 +270,7 @@ function selectHour(index) {
     row.setAttribute("aria-pressed", String(selected));
   }
   renderChart();
+  renderSpark();
   paintBanner();
 }
 
@@ -379,7 +399,49 @@ function showError(message) {
   bannerCount.textContent = "!";
   bannerSlot.textContent = "No se pudo calcular la jornada";
   bannerText.textContent = message;
+  if (bannerChecks) bannerChecks.replaceChildren();
+  totalNote.hidden = false;
   totalNote.textContent = "La predicción no está disponible.";
+  if (limeSpark) limeSpark.hidden = true;
+}
+
+function crew(count) {
+  const wrap = document.createElement("span");
+  wrap.className = "crew";
+  wrap.setAttribute("aria-hidden", "true");
+  const shown = Math.min(Math.max(count, 0), 5);
+  for (let index = 0; index < shown; index += 1) {
+    wrap.append(document.createElement("i"));
+  }
+  if (count > shown) {
+    const extra = document.createElement("b");
+    extra.textContent = `+${count - shown}`;
+    wrap.append(extra);
+  }
+  return wrap;
+}
+
+function renderSpark() {
+  if (!limeSpark || !plan) return;
+  const hours = plan.hours;
+  const max = Math.max(...hours.map((hour) => hour.customers), 1);
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", `0 0 ${hours.length * 16} 48`);
+  svg.setAttribute("aria-hidden", "true");
+  hours.forEach((hour, index) => {
+    const bar = Math.max(4, (hour.customers / max) * 40);
+    const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    rect.setAttribute("x", String(index * 16 + 3));
+    rect.setAttribute("y", String(44 - bar));
+    rect.setAttribute("width", "10");
+    rect.setAttribute("height", String(bar));
+    rect.setAttribute("rx", "2");
+    const selected = index === selectedIndex;
+    rect.setAttribute("fill", selected ? "#142006" : "rgba(20,32,6,0.28)");
+    svg.append(rect);
+  });
+  limeSpark.hidden = false;
+  limeSpark.replaceChildren(svg);
 }
 
 function renderProductOptions() {
@@ -516,8 +578,6 @@ function renderInventory(body) {
   invSummary.hidden = false;
   invSummary.replaceChildren(
     summaryTile("Costo de todo el plan", body.total_cost.toFixed(2)),
-    summaryTile("Precio de compra por unidad", body.unit_purchase_cost_used.toFixed(2)),
-    summaryTile("Planes que A* comparó", body.nodes_explored.toLocaleString("es-PE")),
     summaryTile("Unidades a pedir", totalUnits.toLocaleString("es-PE")),
   );
 
@@ -528,7 +588,78 @@ function renderInventory(body) {
     : "toda la demanda proyectada queda cubierta";
   meta.textContent = `${productName} · ${storeLabel(body.store_id)} · ${body.plan.length} días · ${coverage}.`;
 
-  invResult.replaceChildren(meta, renderInventoryTable({ ...body, product_name: productName }));
+  invResult.replaceChildren(
+    meta,
+    renderInventoryFlow(body.plan),
+    renderInventoryTable({ ...body, product_name: productName }),
+  );
+}
+
+function renderInventoryFlow(steps) {
+  const scale = Math.max(
+    1,
+    ...steps.map((step) => Math.max(step.predicted_demand, step.order_quantity, step.ending_inventory)),
+  );
+  const flow = document.createElement("div");
+  flow.className = "inv-flow";
+
+  const legend = document.createElement("div");
+  legend.className = "inv-legend";
+  for (const [name, label] of [
+    ["demand", "Ventas"],
+    ["order", "Pedido"],
+    ["left", "Queda"],
+  ]) {
+    const item = document.createElement("span");
+    const swatch = document.createElement("i");
+    swatch.className = name;
+    item.append(swatch, document.createTextNode(label));
+    legend.append(item);
+  }
+  if (steps.some((step) => step.unmet_demand > 0)) {
+    const item = document.createElement("span");
+    const swatch = document.createElement("i");
+    swatch.className = "short";
+    item.append(swatch, document.createTextNode("Falta"));
+    legend.append(item);
+  }
+
+  const days = document.createElement("div");
+  days.className = "inv-days";
+  for (const step of steps) {
+    const day = document.createElement("div");
+    day.className = "inv-day";
+    if (step.order_quantity > 0) day.classList.add("has-order");
+    if (step.unmet_demand > 0) day.classList.add("has-unmet");
+    day.setAttribute(
+      "aria-label",
+      `${formatPlanDate(step.date)}: ventas ${step.predicted_demand}, pedir ${step.order_quantity}, queda ${step.ending_inventory}`,
+    );
+
+    const plot = document.createElement("div");
+    plot.className = "inv-plot";
+    plot.append(
+      flowBar("demand", step.predicted_demand, scale),
+      flowBar("order", step.order_quantity, scale),
+      flowBar("left", step.ending_inventory, scale),
+    );
+
+    const label = document.createElement("span");
+    label.textContent = formatPlanDate(step.date).split(" ")[0];
+    day.append(plot, label);
+    days.append(day);
+  }
+
+  flow.append(legend, days);
+  return flow;
+}
+
+function flowBar(kind, value, scale) {
+  const bar = document.createElement("i");
+  bar.className = `inv-bar ${kind}`;
+  const height = value <= 0 ? 2 : Math.max(6, Math.round((value / scale) * 92));
+  bar.style.height = `${height}px`;
+  return bar;
 }
 
 function showInventoryError(message) {
@@ -589,7 +720,9 @@ async function loadStore(id) {
   const serial = ++requestSerial;
   setBusy(true);
   resetInventory("Selecciona el producto y pulsa «Calcular plan» para esta tienda.");
+  totalNote.hidden = false;
   totalNote.textContent = "Calculando cuántos clientes llegan mañana…";
+  if (limeSpark) limeSpark.hidden = true;
   try {
     const response = await fetch(`${API_BASE}/api/day-plan?store_id=${id}`); /* Añadida la apibase */
     const body = await response.json();
@@ -667,6 +800,554 @@ invForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!inventoryBusy) loadInventoryPlan();
 });
+
+const askLog = document.querySelector("#ask-log");
+const askForm = document.querySelector("#ask-form");
+const askInput = document.querySelector("#ask-input");
+const askChips = document.querySelector("#ask-chips");
+
+const ASK_CHIPS = [
+  "¿A quién llamo?",
+  "¿Qué reviso?",
+  "¿Qué pido?",
+  "Recomiéndame un café",
+];
+
+const CHECK_NAMES = { leche: "Leche", cafe: "Café", bolleria: "Bollería" };
+const PRODUCT_HINTS = [
+  [/scone/, 77],
+  [/pastry|boll/, 75],
+  [/green|verde/, 47],
+  [/black|negro/, 51],
+  [/chai/, 57],
+  [/chocolate/, 59],
+  [/espresso|barista/, 38],
+  [/drip|filtrado/, 22],
+];
+
+let greetedStore = null;
+let askSerial = 0;
+let talk = { index: null, topic: null, coffee: null };
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function botRow(node) {
+  const row = document.createElement("div");
+  row.className = "ask-row";
+  const mark = document.createElement("span");
+  mark.className = "ask-mark";
+  mark.setAttribute("aria-hidden", "true");
+  const bubble = document.createElement("div");
+  bubble.className = "ask-bubble";
+  bubble.append(node);
+  row.append(mark, bubble);
+  return row;
+}
+
+function userRow(text) {
+  const row = document.createElement("div");
+  row.className = "ask-row is-user";
+  const bubble = document.createElement("div");
+  bubble.className = "ask-bubble";
+  const line = document.createElement("p");
+  line.textContent = text;
+  bubble.append(line);
+  row.append(bubble);
+  return row;
+}
+
+function pendingRow() {
+  const dots = document.createElement("span");
+  dots.className = "ask-dots";
+  dots.setAttribute("aria-label", "Consultando el modelo");
+  for (let index = 0; index < 3; index += 1) dots.append(document.createElement("i"));
+  return botRow(dots);
+}
+
+function textLine(message) {
+  const line = document.createElement("p");
+  line.textContent = message;
+  return line;
+}
+
+function levelMeter(level) {
+  return levelPill(level);
+}
+
+function hourAt(index) {
+  return plan.hours[index].axis.slice(0, 5);
+}
+
+function peakIndex() {
+  return Math.max(0, plan.hours.findIndex((hour) => hour.peak));
+}
+
+function clampHour(index) {
+  return Math.max(0, Math.min(plan.hours.length - 1, index));
+}
+
+function levelsNamed(index, level) {
+  return Object.keys(CHECK_NAMES)
+    .filter((key) => plan.hours[index].products[key] === level)
+    .map((key) => CHECK_NAMES[key].toLowerCase());
+}
+
+function mentionedHours(text) {
+  const found = [];
+  for (const match of text.matchAll(/\b(\d{1,2})(?::\d{2})?\b/g)) {
+    const after = text.slice(match.index + match[0].length, match.index + match[0].length + 8);
+    if (/^\s*d[ií]as/.test(after)) continue;
+    const hour = Number(match[1]);
+    const index = plan.hours.findIndex((item) => Number(item.axis.slice(0, 2)) === hour);
+    if (index >= 0 && !found.includes(index)) found.push(index);
+  }
+  return found;
+}
+
+function staffFacts(index) {
+  const hour = plan.hours[index];
+  const box = document.createElement("div");
+  box.className = "ask-facts";
+  const people = document.createElement("div");
+  people.className = "staff";
+  const count = document.createElement("strong");
+  count.textContent = String(hour.baristas);
+  people.append(crew(hour.baristas), count);
+  const customers = document.createElement("p");
+  customers.className = "ask-customers";
+  customers.textContent = `${hour.customers.toLocaleString("es-PE")} clientes`;
+  box.append(people, customers);
+  return box;
+}
+
+function checkFacts(index) {
+  const checks = document.createElement("div");
+  checks.className = "ask-checks";
+  for (const key of ["leche", "cafe", "bolleria"]) {
+    const item = document.createElement("span");
+    item.append(levelMeter(plan.hours[index].products[key]), document.createTextNode(CHECK_NAMES[key]));
+    checks.append(item);
+  }
+  return checks;
+}
+
+function totalFacts() {
+  const count = document.createElement("strong");
+  count.textContent = plan.total_customers.toLocaleString("es-PE");
+  count.style.fontSize = "28px";
+  return count;
+}
+
+function orderFacts(payload) {
+  const days = document.createElement("div");
+  days.className = "ask-days";
+  for (const step of payload.plan) {
+    const day = document.createElement("span");
+    if (step.order_quantity > 0) {
+      day.className = "is-order";
+      day.textContent = `+${step.order_quantity}`;
+    } else {
+      day.textContent = formatPlanDate(step.date).split(" ")[0];
+    }
+    days.append(day);
+  }
+  return days;
+}
+
+function coffeeFacts(items) {
+  const list = document.createElement("ol");
+  list.className = "ask-coffees";
+  items.slice(0, 3).forEach((item, index) => {
+    const card = document.createElement("li");
+    if (index === 0) card.className = "is-near";
+    const name = document.createElement("span");
+    name.textContent = item.name;
+    const price = document.createElement("small");
+    price.textContent = `$${Number(item.price).toFixed(2)}`;
+    card.append(name, price);
+    list.append(card);
+  });
+  return list;
+}
+
+function staffSentence(index, again) {
+  const hour = plan.hours[index];
+  const when = hourAt(index);
+  if (again) {
+    const other = index === peakIndex() ? nextBusiest(index) : peakIndex();
+    const alt = plan.hours[other];
+    return `A las ${when} mantengo ${hour.baristas} personas para ${hour.customers} clientes. La otra franja que miraría es a las ${hourAt(other)}: ahí bastan ${alt.baristas}.`;
+  }
+  if (hour.peak) {
+    return `El golpe de la mañana es a las ${when}. Llegan ${hour.customers} clientes, así que llama a ${hour.baristas}.`;
+  }
+  const peak = plan.hours[peakIndex()];
+  return `A las ${when} espero ${hour.customers} clientes y ${hour.baristas} en barra. El pico sigue siendo a las ${hourAt(peakIndex())}, con ${peak.customers}.`;
+}
+
+function nextBusiest(index) {
+  let best = index === 0 ? 1 : 0;
+  plan.hours.forEach((hour, item) => {
+    if (item !== index && hour.customers > plan.hours[best].customers) best = item;
+  });
+  return best;
+}
+
+function joinList(items) {
+  if (items.length <= 1) return items[0] || "";
+  if (items.length === 2) return `${items[0]} y ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")} y ${items[items.length - 1]}`;
+}
+
+function checkSentence(index) {
+  const when = hourAt(index);
+  const reds = levelsNamed(index, "rojo");
+  const yellows = levelsNamed(index, "amarillo");
+  if (reds.length) {
+    const rest = yellows.length ? ` Ten a la vista ${joinList(yellows)}.` : " Lo demás puede esperar.";
+    return `Antes de las ${when}, revisa ${joinList(reds)}.${rest}`;
+  }
+  if (yellows.length) return `A las ${when} no hay nada en rojo. Solo mira ${joinList(yellows)}.`;
+  return `A las ${when} ningún insumo pide prioridad. La revisión puede esperar.`;
+}
+
+function orderSentence(payload) {
+  const product = PRODUCTS.find((item) => item.id === payload.product_id);
+  const name = product ? product.name : "ese producto";
+  const orders = payload.plan.filter((step) => step.order_quantity > 0);
+  const units = orders.reduce((sum, step) => sum + step.order_quantity, 0);
+  if (!orders.length) {
+    return `Con el stock de ahora, no pediría ${name} en estos ${payload.plan.length} días. Alcanza para la venta estimada.`;
+  }
+  const first = orders[0];
+  const extra = orders.length > 1 ? ` Hay ${orders.length} días con pedido, ${units} unidades en total.` : "";
+  return `Para ${name} el primer pedido es ${first.order_quantity} unidades el ${formatPlanDate(first.date)}.${extra} El plan cuesta ${payload.total_cost.toFixed(2)}.`;
+}
+
+function coffeeSentence(items) {
+  const [first, second] = items;
+  if (!second) return `${first.name} es el que más encaja, a $${Number(first.price).toFixed(2)}.`;
+  return `${first.name} es el más cercano, a $${Number(first.price).toFixed(2)}. Si no te convence, ${second.name} queda justo al lado.`;
+}
+
+function whySentence() {
+  const index = talk.index ?? selectedIndex;
+  const hour = plan.hours[index];
+  if (talk.topic === "check") {
+    return `Marco en rojo la hora que concentra más venta que el promedio de la mañana. Por eso, a las ${hourAt(index)}, lo urgente es lo que ves más alto.`;
+  }
+  if (talk.topic === "coffee" && talk.coffee?.[0]) {
+    return `Comparo tu pedido con lo que más se vende en ${storeLabel(storeId)}. ${talk.coffee[0].name} es el vecino más parecido en tipo, precio y hora.`;
+  }
+  if (talk.topic === "order") {
+    return "Pruebo varias formas de pedir y me quedo con la más barata entre comprar, guardar lo que sobra y quedarme sin producto.";
+  }
+  return `Uso una persona cada 10 clientes, y nunca menos de 2 si hay gente. ${hour.customers} clientes a las ${hourAt(index)} dan ${hour.baristas}.`;
+}
+
+function intentOf(text) {
+  const q = text.toLowerCase();
+  if (/^(hola|buenas|hey|qu[eé] tal)\b/.test(q)) return "hello";
+  if (/^(gracias|perfecto|listo|ok|dale|buen[oa])[.!]?$/.test(q)) return "thanks";
+  if (/por qu[eé]|c[oó]mo (lo |llegaste|sacaste|calcul)|de d[oó]nde|expl[ií]ca/.test(q)) return "why";
+  if (/siguiente hora|la siguiente|una hora despu[eé]s|y despu[eé]s|y luego/.test(q)) return "next";
+  if (/hora anterior|la anterior|y antes|una hora antes/.test(q)) return "prev";
+  if (/m[aá]s barat|m[aá]s econ[oó]m/.test(q)) return "cheaper";
+  if (/el otro|el segundo|otra opci[oó]n/.test(q)) return "other";
+  if (/compar|versus|\bvs\b|contra las/.test(q) || mentionedHours(text).length >= 2) return "compare";
+  if (/qu[eé] hago|por d[oó]nde empie|qu[eé] primero/.test(q)) return "first";
+  if (/(pido|pide|pedir|pedido)/.test(q) && PRODUCT_HINTS.some(([pattern]) => pattern.test(q))) return "order";
+  if (/caf[eé]|bebida|recom|latte|mocha|espresso|chocolate|sorpr[eé]nd/.test(q) || /\bt[eé]\b|chai/.test(q)) return "coffee";
+  if (/ped|stock|invent|orden|compr|pido|unidades|(?:tengo|quedan)\s+\d+/.test(q)) return "order";
+  if (/revis|leche|grano|boller|alerta|rojo|amarillo/.test(q)) return "check";
+  if (/barista|personal|llamar|llamo|llama|equipo|qui[eé]n/.test(q)) return "staff";
+  if (/total|cu[aá]ntos clientes|cu[aá]nta gente/.test(q)) return "total";
+  if (/pico|m[aá]s gente|mas gente|m[aá]s lleno|hora punta/.test(q)) return "peak";
+  if (mentionedHours(text).length === 1) return talk.topic === "check" ? "check" : "staff";
+  return "unknown";
+}
+
+function remember(index, topic) {
+  talk.index = index;
+  talk.topic = topic;
+  selectHour(index);
+}
+
+function coffeeFilters(text) {
+  const q = text.toLowerCase();
+  const filters = {};
+  if (/chocolate/.test(q)) filters.category = "Drinking Chocolate";
+  else if (/\bt[eé]\b|chai/.test(q)) filters.category = "Tea";
+  else if (/grano/.test(q)) filters.category = "Coffee beans";
+  else if (/caf[eé]|latte|espresso|mocha/.test(q)) filters.category = "Coffee";
+  const price = text.match(/(?:\$|s\/\.?|menos de|hasta|m[aá]ximo|maximo)\s*(\d+(?:[.,]\d+)?)/i);
+  if (price) filters.max_price = Number(price[1].replace(",", "."));
+  return filters;
+}
+
+async function postJson(url, body) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+  if (!response.ok) {
+    const detail = payload && typeof payload.detail === "string" ? payload.detail : "El asistente no respondió.";
+    throw new Error(detail);
+  }
+  return payload;
+}
+
+function applyOrderHints(text) {
+  const q = text.toLowerCase();
+  for (const [pattern, id] of PRODUCT_HINTS) {
+    if (pattern.test(q)) {
+      invProduct.value = String(id);
+      break;
+    }
+  }
+  const stock = q.match(/(?:stock|tengo|hay|quedan)\s+(\d+)/);
+  if (stock) invStock.value = String(clampInteger(stock[1], 0, 999999, 10));
+  const days = q.match(/(\d+)\s*d[ií]as/);
+  if (days) invHorizon.value = String(clampInteger(days[1], 1, 30, 7));
+}
+
+async function loadCoffee(text, extraFilters = {}) {
+  const index = talk.index ?? selectedIndex;
+  const hour = Number(plan.hours[index].axis.slice(0, 2));
+  const payload = await postJson(`${API_BASE}/api/recommend-coffees`, {
+    store_id: storeId,
+    hour,
+    top_k: 3,
+    ...coffeeFilters(text),
+    ...extraFilters,
+  });
+  if (!payload || !Array.isArray(payload.recommendations) || !payload.recommendations.length) {
+    throw new Error("No encontré un café con eso.");
+  }
+  talk.coffee = payload.recommendations;
+  talk.topic = "coffee";
+  return payload.recommendations;
+}
+
+async function loadOrder(text) {
+  if (inventoryBusy) throw new Error("Espera a que termine el cálculo anterior.");
+  applyOrderHints(text);
+  setInventoryBusy(true);
+  try {
+    const body = readInventoryForm();
+    const payload = await postJson(OPTIMIZE_URL, body);
+    if (!payload || !Array.isArray(payload.plan)) throw new Error("No pude armar el pedido.");
+    renderInventory(payload);
+    talk.topic = "order";
+    return payload;
+  } finally {
+    setInventoryBusy(false);
+  }
+}
+
+async function answer(kind, text) {
+  if (kind === "hello") {
+    const index = peakIndex();
+    remember(index, "staff");
+    return {
+      sentence: `Hola. En ${storeLabel(storeId)} mañana pasan ${plan.total_customers.toLocaleString("es-PE")} clientes entre las 7 y las 2. Yo empezaría por las ${hourAt(index)}.`,
+      extra: staffFacts(index),
+    };
+  }
+  if (kind === "thanks") {
+    return { sentence: "Cuando quieras vemos otra hora, el pedido o un café.", extra: null };
+  }
+  if (kind === "why") {
+    return { sentence: whySentence(), extra: null };
+  }
+  if (kind === "unknown") {
+    return {
+      sentence: `Dime una hora o un producto de ${storeLabel(storeId)}. Por ejemplo: "a las ${hourAt(peakIndex()).slice(0, 2)} qué reviso" o "pide drip con stock 20".`,
+      extra: null,
+    };
+  }
+  if (kind === "next" || kind === "prev") {
+    const index = clampHour((talk.index ?? selectedIndex) + (kind === "next" ? 1 : -1));
+    const topic = talk.topic === "check" ? "check" : "staff";
+    remember(index, topic);
+    const bridge = kind === "next" ? "Una hora después" : "Una hora antes";
+    if (topic === "check") return { sentence: `${bridge}. ${checkSentence(index)}`, extra: checkFacts(index) };
+    const hour = plan.hours[index];
+    return {
+      sentence: `${bridge}, a las ${hourAt(index)}: ${hour.customers} clientes y ${hour.baristas} personas.`,
+      extra: staffFacts(index),
+    };
+  }
+  if (kind === "other") {
+    if (!talk.coffee || talk.coffee.length < 2) {
+      return { sentence: "Pídeme un café primero y te paso la siguiente opción.", extra: null };
+    }
+    const current = talk.coffee[0];
+    const pick = talk.coffee[1];
+    const rest = talk.coffee.filter((item) => item.product_id !== pick.product_id);
+    talk.coffee = [pick, ...rest];
+    return {
+      sentence: `Si ${current.name} no te convence, sigue ${pick.name}, a $${Number(pick.price).toFixed(2)}.`,
+      extra: coffeeFacts(talk.coffee),
+    };
+  }
+  if (kind === "cheaper") {
+    const floor = talk.coffee?.length ? Math.min(...talk.coffee.map((item) => Number(item.price))) : null;
+    if (floor != null && floor <= 0.5) {
+      return { sentence: "Eso ya es lo más barato que encontré para esta tienda.", extra: coffeeFacts(talk.coffee) };
+    }
+    try {
+      const filters = floor != null ? { max_price: Number((floor - 0.01).toFixed(2)) } : {};
+      const items = await loadCoffee(floor != null ? "" : "café", filters);
+      const shown = [...items].sort((a, b) => a.price - b.price);
+      talk.coffee = shown;
+      const lead = shown[0];
+      const sentence = floor != null
+        ? `Bajo de $${floor.toFixed(2)} y el más cercano es ${lead.name}, a $${Number(lead.price).toFixed(2)}.`
+        : `De lo más pedido, ${lead.name} es el más barato, a $${Number(lead.price).toFixed(2)}.`;
+      return { sentence, extra: coffeeFacts(shown) };
+    } catch {
+      return { sentence: "Por debajo de ese precio no me queda otro café parecido.", extra: talk.coffee ? coffeeFacts(talk.coffee) : null };
+    }
+  }
+  if (kind === "compare") {
+    const hours = mentionedHours(text);
+    const first = hours[0] ?? (talk.index ?? selectedIndex);
+    const second = hours[1] ?? peakIndex();
+    if (first === second) {
+      remember(first, "staff");
+      return { sentence: staffSentence(first, false), extra: staffFacts(first) };
+    }
+    remember(second, "staff");
+    const left = plan.hours[first];
+    const right = plan.hours[second];
+    const heavier = left.customers >= right.customers ? first : second;
+    return {
+      sentence: `A las ${hourAt(first)} son ${left.customers} clientes y ${left.baristas} personas. A las ${hourAt(second)} son ${right.customers} y ${right.baristas}. Entre las dos, carga más a las ${hourAt(heavier)}.`,
+      extra: null,
+    };
+  }
+  if (kind === "first") {
+    const index = mentionedHours(text)[0] ?? peakIndex();
+    remember(index, "staff");
+    const reds = levelsNamed(index, "rojo");
+    const review = reds.length ? ` Antes de esa hora, revisa ${joinList(reds)}.` : "";
+    return {
+      sentence: `Yo empezaría a las ${hourAt(index)}: ${plan.hours[index].baristas} personas en barra.${review}`,
+      extra: staffFacts(index),
+    };
+  }
+  if (kind === "order") {
+    const payload = await loadOrder(text);
+    return { sentence: orderSentence(payload), extra: orderFacts(payload) };
+  }
+  if (kind === "coffee") {
+    const items = await loadCoffee(text);
+    return { sentence: coffeeSentence(items), extra: coffeeFacts(items) };
+  }
+  if (kind === "total") {
+    talk.topic = "total";
+    return {
+      sentence: `Entre las 7 y las 2 sumo ${plan.total_customers.toLocaleString("es-PE")} clientes en ${storeLabel(storeId)}. La hora que más pesa es a las ${hourAt(peakIndex())}.`,
+      extra: totalFacts(),
+    };
+  }
+  const index = kind === "peak" ? peakIndex() : (mentionedHours(text)[0] ?? (talk.index ?? selectedIndex));
+  if (kind === "check") {
+    remember(index, "check");
+    return { sentence: checkSentence(index), extra: checkFacts(index) };
+  }
+  const again = talk.topic === "staff" && talk.index === index && mentionedHours(text).length === 0 && kind !== "peak";
+  remember(index, "staff");
+  return { sentence: staffSentence(index, again), extra: staffFacts(index) };
+}
+
+function scrollAsk() {
+  if (askLog) askLog.scrollTop = askLog.scrollHeight;
+}
+
+async function typeInto(node, sentence, serial) {
+  const words = sentence.split(" ");
+  let shown = "";
+  for (const word of words) {
+    if (serial !== askSerial) return;
+    shown = shown ? `${shown} ${word}` : word;
+    node.textContent = shown;
+    scrollAsk();
+    await wait(24);
+  }
+}
+
+async function reveal(serial, pending, sentence, extra) {
+  const box = document.createElement("div");
+  const line = document.createElement("p");
+  box.append(line);
+  if (serial !== askSerial) return;
+  pending.replaceWith(botRow(box));
+  await typeInto(line, sentence, serial);
+  if (serial !== askSerial || !extra) return;
+  box.append(extra);
+  scrollAsk();
+}
+
+async function ask(text) {
+  const clean = text.trim();
+  if (!clean || !plan || !askLog) return;
+  const serial = ++askSerial;
+  askLog.append(userRow(clean));
+  const pending = pendingRow();
+  askLog.append(pending);
+  scrollAsk();
+  try {
+    const result = await answer(intentOf(clean), clean);
+    if (serial !== askSerial) return;
+    await reveal(serial, pending, result.sentence, result.extra);
+  } catch (error) {
+    if (serial !== askSerial) return;
+    pending.replaceWith(botRow(textLine(error.message || "No pude calcularlo.")));
+  }
+  scrollAsk();
+}
+
+function greetAssistant() {
+  if (!askLog || !plan || greetedStore === storeId) return;
+  greetedStore = storeId;
+  const serial = ++askSerial;
+  const index = peakIndex();
+  talk = { index, topic: "staff", coffee: null };
+  const pending = pendingRow();
+  askLog.replaceChildren(pending);
+  reveal(serial, pending, staffSentence(index, false), staffFacts(index));
+}
+
+if (askChips) {
+  for (const label of ASK_CHIPS) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", () => ask(label));
+    askChips.append(button);
+  }
+}
+
+if (askForm && askInput) {
+  askForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const text = askInput.value;
+    if (!text.trim() || !plan) return;
+    askInput.value = "";
+    ask(text);
+  });
+}
 
 renderProductOptions();
 renderMenu();

@@ -31,60 +31,65 @@
           Modo cliente
           <span aria-hidden="true">↗</span>
         </a>
-        <p class="lede">Esta pantalla es para quien abre la tienda. Arriba ves cuánta gente llega. En el medio eliges una hora. Abajo te dice a cuántas personas llamar y qué producto revisar primero.</p>
       </div>
     </header>
 
-    <section class="guide" aria-label="Cómo leer esta pantalla">
-      <h2>Cómo leer esta pantalla</h2>
-      <ol>
-        <li>
-          <strong>1. Cuánta gente llega</strong>
-          <span>El número verde suma los clientes de 7:00 a 14:00. Sale de las ventas pasadas de la tienda.</span>
-        </li>
-        <li>
-          <strong>2. Elige una hora</strong>
-          <span>Pulsa un punto de la curva o una fila. El recuadro lila de abajo explica qué hacer en esa franja.</span>
-        </li>
-        <li>
-          <strong>3. Prepara equipo e insumos</strong>
-          <span>Los baristas son una sugerencia. Rojo significa revisar ese producto antes de esa hora.</span>
-        </li>
-      </ol>
+    <section class="assistant card" id="smart-assistant" aria-labelledby="smart-title">
+      <div class="assistant-head">
+        <p class="live" id="smart-title"><i></i>Asistente de la tienda</p>
+        <button class="smart-clear" id="smart-clear" type="button">Nueva conversación</button>
+      </div>
+      <div class="smart-log" id="smart-log" role="log" aria-live="polite"></div>
+      <div class="smart-prompts" id="smart-prompts">
+        <button type="button">Organiza mi mañana</button>
+        <button type="button">¿Qué hago primero?</button>
+        <button type="button">Compara las 9 con las 10</button>
+      </div>
+      <form class="smart-form" id="smart-form">
+        <input id="smart-input" name="question" type="text" autocomplete="off" placeholder="Escribe como hablarías con una persona…" aria-label="Pregunta al asistente">
+        <button type="submit" aria-label="Enviar">↑</button>
+      </form>
     </section>
 
     <section class="metrics" aria-label="Resumen de la jornada">
       <article class="card lime">
         <p class="total" id="total">—</p>
         <div class="lime-copy">
-          <p class="lime-kicker">Clientes entre las 7:00 y las 14:00</p>
-          <p class="lime-title">Suma de las franjas de la mañana</p>
-          <p class="lime-note" id="total-note">Calculando cuántos clientes llegan mañana…</p>
+          <p class="lime-kicker">Clientes</p>
+          <p class="lime-title">7:00 – 14:00</p>
+          <div id="lime-spark" class="lime-spark" hidden></div>
+          <p class="lime-note" id="total-note" hidden></p>
         </div>
       </article>
 
       <article class="card dark">
-        <p class="label">Datos actualizados</p>
+        <p class="label">Actualizado</p>
         <p class="value" id="updated">—</p>
-        <p class="hint">Se vuelve a calcular una vez al día, con las ventas que ya ocurrieron.</p>
       </article>
 
-      <article class="card dark peak-card" id="peak-card" tabindex="0" role="button" aria-label="Ver la hora con más clientes">
-        <p class="label">Hora con más clientes</p>
+      <article class="card dark peak-card" id="peak-card" tabindex="0" role="button" aria-label="Ir a la hora con más clientes">
+        <p class="label">Más gente</p>
         <p class="value" id="peak-slot">—</p>
         <p class="hint" id="peak-customers">—</p>
-        <p class="hint">Pulsa esta tarjeta para ir a esa hora en las tablas.</p>
       </article>
+    </section>
+
+    <section class="banner" id="banner">
+      <div class="banner-count" id="banner-count">—</div>
+      <div class="banner-copy">
+        <h2 id="banner-slot">Calculando la jornada</h2>
+        <p id="banner-text" aria-live="polite">Estimando los clientes de mañana.</p>
+        <ul id="banner-checks" class="banner-checks"></ul>
+      </div>
     </section>
 
     <section class="board">
       <article class="card panel">
         <div class="panel-head">
           <div>
-            <h2>¿A qué hora llega más gente?</h2>
-            <p>Cada punto es una hora. Pulsa uno para ver, abajo, qué hacer en esa franja.</p>
+            <h2>Clientes por hora</h2>
           </div>
-          <p class="live"><i></i>Sale del histórico de la tienda</p>
+          <p class="live"><i></i>Histórico</p>
         </div>
         <div class="chart-wrap">
           <div id="chart" class="chart" tabindex="0" role="group" aria-label="Clientes esperados por hora. Usa las flechas para cambiar de franja."></div>
@@ -95,10 +100,9 @@
       <article class="card panel">
         <div class="panel-head">
           <div>
-            <h2>¿A cuántas personas llamar?</h2>
-            <p>Sugerimos 1 barista por cada 10 clientes. Si hay gente, el mínimo es 2. Confirma quién puede venir de verdad.</p>
+            <h2>Baristas</h2>
           </div>
-          <p class="live"><i></i>Es una sugerencia, no un turno cerrado</p>
+          <p class="live"><i></i>Sugerencia</p>
         </div>
         <div class="table-head baristas-head">
           <span>Franja horaria</span>
@@ -110,15 +114,13 @@
       <article class="card panel">
         <div class="panel-head">
           <div>
-            <h2>¿Qué revisar antes de cada hora?</h2>
-            <p>Comparamos esa hora con el resto de la mañana. Rojo es lo más urgente. Amarillo, tenlo a la vista. Verde puede esperar.</p>
+            <h2>Insumos</h2>
           </div>
-          <p class="live"><i></i>Leche, café y bollería</p>
         </div>
         <div class="legend">
-          <button type="button" class="legend-btn" data-level="verde" aria-pressed="false"><i class="dot verde"></i>Verde · puede esperar</button>
-          <button type="button" class="legend-btn" data-level="amarillo" aria-pressed="false"><i class="dot amarillo"></i>Amarillo · tenlo a la vista</button>
-          <button type="button" class="legend-btn" data-level="rojo" aria-pressed="false"><i class="dot rojo"></i>Rojo · revísalo primero</button>
+          <button type="button" class="legend-btn" data-level="verde" aria-pressed="false"><i class="dot verde"></i>Listo</button>
+          <button type="button" class="legend-btn" data-level="amarillo" aria-pressed="false"><i class="dot amarillo"></i>Vigilar</button>
+          <button type="button" class="legend-btn" data-level="rojo" aria-pressed="false"><i class="dot rojo"></i>Revisar</button>
         </div>
         <div class="table-scroll">
           <div class="table-head products-head">
@@ -136,7 +138,6 @@
       <div class="panel-head inv-head">
         <div>
           <h2 id="inv-title">¿Cuánto conviene pedir?</h2>
-          <p>Primero estimamos cuánto se venderá. Después A* prueba distintas formas de pedir y se queda con la más barata: el costo de comprar, de guardar lo que sobra y de quedarse sin producto.</p>
         </div>
         <p class="live"><i></i>Un plan día por día</p>
       </div>
@@ -188,16 +189,9 @@
       <p class="inv-note inv-footnote">Los números salen del histórico de la tienda, que llega hasta el 30 de junio de 2023. El costo junta tres cosas: hacer el pedido, guardar lo que sobra y no tener el producto cuando alguien lo pide.</p>
     </section>
 
-    <section class="banner" id="banner">
-      <div class="banner-count" id="banner-count">—</div>
-      <div>
-        <h2 id="banner-slot">Calculando la jornada</h2>
-        <p id="banner-text" aria-live="polite">Estamos estimando los clientes de mañana con las ventas pasadas de la tienda. En unos segundos verás el número.</p>
-        <p class="confirm">Confirma el stock y el personal disponible antes de actuar.</p>
-      </div>
-    </section>
   </main>
 
   <script src="/app.js"></script>
+  <script src="/smart-assistant.js"></script>
 </body>
 </html>

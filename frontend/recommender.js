@@ -11,6 +11,14 @@ const CATEGORY_LABELS = {
   "Drinking Chocolate": "Chocolate",
 };
 
+const CATEGORY_ICON = {
+  "": ["M12 3v3", "M12 18v3", "M3 12h3", "M18 12h3", "M6 6l2 2", "M16 16l2 2", "M18 6l-2 2", "M8 16l-2 2"],
+  Coffee: ["M6 10h9v5.5a3.2 3.2 0 0 1-3.2 3.2h-2.6A3.2 3.2 0 0 1 6 15.5V10z", "M15 11.2h1.6a2 2 0 0 1 0 4H15", "M8.2 6.2c.2 1.2.8 1.2.8 2.2", "M11.2 5.6c.2 1.2.8 1.2.8 2.2"],
+  "Coffee beans": ["M8.2 16.2c-2.4-1.6-2.6-6 .4-8.2 2.2 2.6 2.4 6.2-.4 8.2z", "M14.4 17c-2.2-1.2-3.2-5.2-.2-8.4 2.8 2.2 3.2 6.2.2 8.4z"],
+  Tea: ["M12 19.5C8 16.2 6 12.2 6 8.2c4.6.8 7.4 3.6 8.4 7.4-1.2 1.8-2 2.8-2.4 3.9z", "M12 19.5c2.2-3.6 2.2-7.4 1-11.2"],
+  "Drinking Chocolate": ["M7 8.5h10v8.2a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3V8.5z", "M7 12.5h10", "M12 8.5v11.2"],
+};
+
 const CATEGORY_HINTS = {
   Coffee: "Espresso, latte, filtrado",
   "Coffee beans": "Para llevar a casa",
@@ -82,12 +90,26 @@ function hourLabel(value) {
   return HOUR_LABELS[value] || `${value}:00`;
 }
 
-function formatPrice(value) {
-  return `$${Number(value).toFixed(2)}`;
+function icon(paths) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.classList.add("rec-icon");
+  for (const d of paths) {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", d);
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.8");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+    svg.append(path);
+  }
+  return svg;
 }
 
-function formatNumber(value) {
-  return Number(value).toLocaleString("es-PE");
+function formatPrice(value) {
+  return `$${Number(value).toFixed(2)}`;
 }
 
 function errorMessage(payload, fallback) {
@@ -162,6 +184,7 @@ function renderCategories() {
     button.dataset.category = choice.value;
     button.setAttribute("aria-pressed", String(choice.value === selectedCategory));
     button.append(
+      icon(CATEGORY_ICON[choice.value] || CATEGORY_ICON[""]),
       el("span", "rec-choice-label", choice.label),
       el("span", "rec-choice-hint", choice.hint),
     );
@@ -184,10 +207,13 @@ function renderSeedOptions() {
 }
 
 function showLoading() {
-  const box = el("div", "rec-loading-box");
-  const spinner = el("span", "rec-spinner");
-  spinner.setAttribute("aria-hidden", "true");
-  box.append(spinner, el("p", "", "Buscando cafés parecidos…"));
+  const box = el("div", "rec-loading-box knn-loading");
+  box.setAttribute("aria-label", "Buscando cafés parecidos");
+  const query = el("span", "knn-load-query");
+  const links = el("span", "knn-load-links");
+  for (let index = 0; index < 5; index += 1) links.append(el("i"));
+  const status = el("p", "sr-only", "Buscando cafés parecidos…");
+  box.append(query, links, status);
   resultsEl.replaceChildren(box);
 }
 
@@ -201,43 +227,60 @@ function showError(message) {
   resultsEl.replaceChildren(box);
 }
 
-function renderCard(item, index) {
-  const card = el("article", "rec-card");
-  const top = el("div", "rec-card-top");
-  top.append(
-    el("span", "rec-rank", String(index + 1).padStart(2, "0")),
-    el("span", "rec-badge", item.similarity == null ? "Popular" : "Recomendado"),
+function seedLabel(seedId) {
+  const product = options?.products?.find((item) => item.product_id === seedId);
+  if (!product) return "Tu café";
+  return product.name.replace(/ (Sm|Rg|Lg)$/, "");
+}
+
+function queryTitle(payload) {
+  if (payload.strategy === "seed") return seedLabel(payload.filters?.seed_product_id);
+  if (payload.strategy === "preferences") {
+    if (payload.filters?.product_type) return typeLabel(payload.filters.product_type);
+    if (payload.filters?.category) return categoryLabel(payload.filters.category);
+    return "Tu tope";
+  }
+  return "Lo más pedido";
+}
+
+function queryIcon(payload) {
+  if (payload.strategy === "seed") return CATEGORY_ICON.Coffee;
+  return CATEGORY_ICON[payload.filters?.category || ""] || CATEGORY_ICON[""];
+}
+
+function closeness(item, index, total, maxPopularity) {
+  if (item.similarity != null) return Math.max(0, Math.min(1, item.similarity));
+  if (maxPopularity > 0) return item.popularity / maxPopularity;
+  return 1 - index / Math.max(total, 1);
+}
+
+function renderNeighbor(item, index, total, maxPopularity) {
+  const near = closeness(item, index, total, maxPopularity);
+  const row = el("li", "knn-neighbor");
+  row.style.setProperty("--sim", near.toFixed(3));
+  row.setAttribute(
+    "aria-label",
+    index === 0 ? `${item.name}, ${formatPrice(item.price)}, el más cercano` : `${item.name}, ${formatPrice(item.price)}`,
   );
 
-  const metaParts = [categoryLabel(item.category), typeLabel(item.product_type)];
-  if (item.size && item.size !== "Único") metaParts.push(item.size);
+  const link = el("span", "knn-link");
+  link.setAttribute("aria-hidden", "true");
 
-  card.append(
-    top,
-    el("h3", "rec-name", item.name),
-    el("p", "rec-meta", metaParts.join(" · ")),
-    el("p", "rec-price", formatPrice(item.price)),
-    el("p", "rec-reason", item.reason),
-  );
+  const card = el("div", "knn-drink");
+  const name = el("strong", "knn-name", item.name);
+  const price = el("span", "knn-price", formatPrice(item.price));
+  card.append(name, price);
 
-  if (item.similarity != null) {
-    const percent = Math.max(0, Math.min(100, Math.round(item.similarity * 100)));
-    const box = el("div", "rec-similarity");
-    const row = el("div", "rec-similarity-row");
-    row.append(el("span", "", "Similitud"), el("strong", "", `${percent}%`));
-
-    const bar = el("div", "rec-bar");
-    const fill = el("i");
-    fill.style.width = `${percent}%`;
-    bar.append(fill);
-    box.append(row, bar);
-    card.append(box);
-  } else {
-    card.append(el("p", "rec-popular", "Sugerencia por popularidad"));
+  if (item.similarity == null && maxPopularity > 0) {
+    const cups = el("span", "knn-cups");
+    cups.setAttribute("aria-hidden", "true");
+    const count = Math.max(1, Math.round((item.popularity / maxPopularity) * 5));
+    for (let cup = 0; cup < count; cup += 1) cups.append(el("i"));
+    card.append(cups);
   }
 
-  card.append(el("p", "rec-popularity", `${formatNumber(item.popularity)} unidades vendidas`));
-  return card;
+  row.append(link, card);
+  return row;
 }
 
 function resetRecommender() {
@@ -280,14 +323,26 @@ function renderRecommendations(payload) {
   );
   header.append(copy);
 
-  const grid = el("div", "rec-grid");
-  payload.recommendations.forEach((item, index) => grid.append(renderCard(item, index)));
+  const map = el("div", "knn");
+  const query = el("div", "knn-query");
+  const when = el("em", "", hourLabel(payload.hour));
+  query.append(icon(queryIcon(payload)), el("strong", "", queryTitle(payload)), when);
+  if (payload.filters?.max_price != null) {
+    query.append(el("span", "knn-budget", formatPrice(payload.filters.max_price)));
+  }
+
+  const list = el("ol", "knn-list");
+  const maxPopularity = Math.max(...payload.recommendations.map((item) => item.popularity), 1);
+  payload.recommendations.forEach((item, index) => {
+    list.append(renderNeighbor(item, index, payload.recommendations.length, maxPopularity));
+  });
+  map.append(query, list);
 
   const reset = el("button", "rec-reset", "Volver a empezar");
   reset.type = "button";
   reset.addEventListener("click", resetRecommender);
 
-  resultsEl.replaceChildren(header, grid, reset);
+  resultsEl.replaceChildren(header, map, reset);
 }
 
 function readForm() {
