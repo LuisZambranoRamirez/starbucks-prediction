@@ -1,4 +1,4 @@
-const API_BASE = "https://starbucks-prediction-api.onrender.com"; // Conexión al Backend en Render 
+const API_BASE = "https://starbucks-prediction-backend.vercel.app"; // Conexión al Backend en Render 
 const MONTHS = [
   "enero", "febrero", "marzo", "abril", "mayo", "junio",
   "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
