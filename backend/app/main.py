@@ -14,6 +14,7 @@ FRONTEND_DIR = BASE_DIR / "frontend"
 # Configurar imports de Python
 sys.path.insert(0, str(BACKEND_DIR))
 
+from app.controllers.chat_controller import router as chat_router
 from app.controllers.forecast_controller import router as forecast_router
 from app.controllers.inventory_controller import router as inventory_router
 from app.controllers.recommendation_controller import router as recommendation_router
@@ -35,6 +36,7 @@ app.add_middleware(
 app.include_router(forecast_router, prefix="/api")
 app.include_router(inventory_router, prefix="/api")
 app.include_router(recommendation_router, prefix="/api")
+app.include_router(chat_router, prefix="/api")
 
 
 @app.get("/health")
