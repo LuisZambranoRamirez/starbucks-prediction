@@ -13,7 +13,7 @@ const STORES = [
 
 const LEVEL_LABEL = { verde: "Listo", amarillo: "Vigilar", rojo: "Revisar" };
 const INSIGHT = { leche: "leche entera", cafe: "café en grano", bolleria: "bollería" };
-
+// redeply
 const PRODUCTS = [
   { id: 22, name: "Drip coffee" },
   { id: 38, name: "Barista Espresso" },
